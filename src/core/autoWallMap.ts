@@ -8,7 +8,8 @@ import type { Vec } from '../types';
 import { closeMask, openMask, simplify, thin, traceContours, tracePaths, type Piece } from './walltrace';
 
 export type WallMapStyle = 'auto' | 'outline' | 'lines';
-export interface WallMapOptions { style: WallMapStyle; sample?: Vec }
+export const DEFAULT_WALL_DETAIL = 50;
+export interface WallMapOptions { style: WallMapStyle; sample?: Vec; detail?: number }
 type RGB = [number, number, number];
 
 // A small averaged patch represents the material better than a single brick,
@@ -94,6 +95,10 @@ function erode(mask: Uint8Array, w: number, h: number, r: number) {
 
 export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOptions = { style: 'auto' }) {
   const { width: w, height: h } = img, n = w * h;
+  // At the midpoint each tracer uses its calibrated thresholds. Less detail
+  // requires larger features and stronger evidence for a barrier.
+  const detail = clamp(options.detail ?? DEFAULT_WALL_DETAIL, 0, 100);
+  const featureSize = 2 ** ((DEFAULT_WALL_DETAIL - detail) / 50);
   let scale = clamp(cellPx, Math.max(5, Math.min(w, h) / 90), Math.max(8, Math.min(w, h) / 12));
   const radius = Math.max(1, Math.round(scale * .09));
   const rgb = patchColors(img, radius);
@@ -141,6 +146,16 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
       }
     }
   }
+  // A picked wall can vary in colour along its length. At finer settings
+  // accept weaker matches to that wall, or weaker floor contrast when the
+  // picked sample is exterior. Scale the adjustment to this picture.
+  if (options.sample && detail !== DEFAULT_WALL_DETAIL) {
+    const scores = field.map(i => chosen(rgb[i], rgb[i + 1], rgb[i + 2]));
+    const spread = clamp(quantile(scores, .9) - quantile(scores, .1), 12, 100);
+    const shift = (detail - DEFAULT_WALL_DETAIL) / 50 * spread * .22;
+    threshold += options.style === 'lines' ? -shift : shift;
+    threshold = Math.min(threshold, quantile(training.map(i => chosen(rgb[i], rgb[i + 1], rgb[i + 2])), .5));
+  }
   let material: Uint8Array = new Uint8Array(n), count = 0;
   for (let i = 0; i < n; i++) {
     material[i] = img.data[4 * i + 3] < 64 || chosen(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) >= threshold ? 1 : 0;
@@ -149,7 +164,7 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
   // Contrasts learned from a nearly uniform rim need enough latitude for JPEG
   // noise and shading. On saturated backdrops, dark neutral floor tiles can
   // have the same channel ratio but carry very little actual colour.
-  const blue = chosen === features[3] || chosen === features[4];
+  const blue = !options.sample && (chosen === features[3] || chosen === features[4]);
   let broadRooms: Uint8Array | undefined;
   if (blue) {
     scale = Math.max(scale, Math.min(w, h) * .04);
@@ -211,7 +226,7 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
     material = invert(material);
     lines = options.style !== 'outline';
   }
-  if (!options.sample && !lines && !transparent && exactRim < .6 && best < .075) {
+  if (!options.sample && !lines && !transparent && exactRim < .6 && best < .075 * Math.sqrt(featureSize)) {
     return { pieces: [] as Piece[], style: 'outline' as const };
   }
   const clean = lines ? 1 : Math.max(1, Math.round(scale * (blue ? .10 : .08)));
@@ -220,7 +235,7 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
     const core = erode(material, w, h, Math.max(3, Math.round(scale * .33)));
     const fraction = core.reduce((x, v) => x + v, 0) / Math.max(1, material.reduce((x, v) => x + v, 0));
     if (!lines && fraction < .55 && best > .15) {
-      const lattice = latticeWalls(img, material);
+      const lattice = latticeWalls(img, material, Math.sqrt(featureSize));
       if (lattice?.length) return { pieces: lattice, style: 'lines' as const };
     }
     if (options.style === 'auto') lines = lines || fraction < .22;
@@ -228,10 +243,10 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
   let paths: Vec[][];
   let hullMask: Uint8Array | undefined;
   if (lines) {
-    removeIslands(material, w, h, Math.max(15, scale * .45 * scale));
-    paths = tracePaths(thin(material, w, h), w, h, Math.max(4, scale * .4));
+    removeIslands(material, w, h, Math.max(15, scale * .45 * scale) * featureSize ** 2);
+    paths = tracePaths(thin(material, w, h), w, h, Math.max(4, scale * .4) * featureSize);
   } else {
-    const area = Math.max(scale * scale * 1.4, n * (blue ? .005 : .0009));
+    const area = Math.max(scale * scale * 1.4, n * (blue ? .005 : .0009)) * featureSize ** 2;
     removeIslands(material, w, h, area, false, true);
     let rooms: Uint8Array = invert(material);
     if (broadRooms) {
@@ -246,7 +261,7 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
       removeIslands(rooms, w, h, Math.max(12, area * .45), true);
     }
     if (!blue && !options.sample && exactRim < .6) {
-      const masonry = masonryWalls(img, rooms);
+      const masonry = masonryWalls(img, rooms, featureSize);
       if (masonry?.length) return { pieces: masonry, style: 'outline' as const };
     }
     if (blue) hullMask = rooms;
@@ -261,7 +276,7 @@ export function autoWallMap(img: PixelImage, cellPx: number, options: WallMapOpt
       const rails = fitStraightRuns(fitted, img, scale);
       shape = arcs.map((p, i) => p === fitted[i] ? rails[i] : p);
     }
-    const s = simplify(shape, Math.max(1.1, scale * (lines ? .09 : .095)));
+    const s = simplify(shape, Math.max(1.1, scale * (lines ? .09 : .095)) * featureSize);
     for (let i = 1; i < s.length; i++)pieces.push({ a: s[i - 1], b: s[i] });
   }
   return { pieces, style: lines ? 'lines' as const : 'outline' as const };

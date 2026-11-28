@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Board } from '../board/Board';
 import type { PixelImage } from '../core/gridcut';
-import type { WallMapOptions } from '../core/autoWallMap';
+import { DEFAULT_WALL_DETAIL, type WallMapOptions } from '../core/autoWallMap';
+import { WallHeight } from './wallHeight';
 import type { Piece } from '../core/walltrace';
 import { refitWall } from '../core/refitWall';
 import { brushWall } from '../core/wallBrush';
@@ -25,8 +26,10 @@ const guidance = {
 };
 type Tool = keyof typeof guidance;
 type Request = { options: WallMapOptions } | { example: Piece };
+type DraftState = { pieces: Piece[]; options: WallMapOptions; corrected: boolean };
+const initialOptions: WallMapOptions = { style: 'auto', detail: DEFAULT_WALL_DETAIL };
 
-export function DetectWallsModal(props: { client: TableClient; board: Board | null; onClose: () => void }) {
+export function DetectWallsModal(props: { client: TableClient; board: Board | null; onClose: () => void; onAdded: () => void }) {
   const { client, board } = props;
   useClient(client);
   function mapIdentity() {
@@ -38,7 +41,11 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
   const current = identity === opened.current;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [draft, setDraft] = useState<Piece[]>([]);
-  const history = useRef<Piece[][]>([]);
+  const [options, setOptions] = useState(initialOptions);
+  const [detail, setDetail] = useState(DEFAULT_WALL_DETAIL);
+  const [corrected, setCorrected] = useState(false);
+  const pending = detail !== options.detail;
+  const history = useRef<DraftState[]>([]);
   const [tool, setTool] = useState<Tool>('review');
   const [anchor, setAnchor] = useState<Vec | null>(null);
   const [end, setEnd] = useState<Vec | null>(null);
@@ -48,13 +55,26 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
   const saveLock = useRef(false);
   const [error, setError] = useState('');
   const [vis, setVis] = useState(true);
-  const [height, setHeight] = useState(10);
+  const [height, setHeight] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const worker = useRef<Worker | null>(null);
 
-  function edit(next: Piece[], previous: Piece[]) {
-    history.current = [...history.current.slice(-24), previous];
+  function edit(next: Piece[], previous: Piece[], traced?: WallMapOptions) {
+    history.current = [...history.current.slice(-24), { pieces: previous, options, corrected }];
     setDraft(next);
+    setCorrected(!traced);
+    if (traced) setOptions(traced);
+  }
+  function undo() {
+    if (end) return setEnd(null);
+    if (anchor) return setAnchor(null);
+    if (pending) return setDetail(options.detail ?? DEFAULT_WALL_DETAIL);
+    const last = history.current.pop();
+    if (!last) return;
+    setDraft(last.pieces);
+    setCorrected(last.corrected);
+    setOptions(last.options);
+    setDetail(last.options.detail ?? DEFAULT_WALL_DETAIL);
   }
   function trace(pic: Loaded, request: Request, previous?: Piece[]) {
     worker.current?.terminate();
@@ -74,7 +94,7 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
     try {
       const w = new Worker(new URL('../board/autoWall.worker.ts', import.meta.url), { type: 'module' });
       worker.current = w;
-      w.onerror = failed;
+      w.onerror = () => { if (worker.current === w) failed(); };
       w.onmessage = ({ data }) => {
         if (worker.current !== w) return;
         finish();
@@ -84,7 +104,8 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
         }
         const pieces = data.pieces as Piece[];
         if (!previous) setDraft(pieces);
-        else edit('example' in request ? [...previous, ...pieces] : pieces, previous);
+        else if ('example' in request) edit([...previous, ...pieces], previous);
+        else edit(pieces, previous, request.options);
         setTool('review');
       };
       w.postMessage({ img: pic.img, cell: pic.cellPx, ...request });
@@ -103,7 +124,7 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
           return;
         }
         setLoaded(r);
-        trace(r, { options: { style: 'auto' } });
+        trace(r, { options: initialOptions });
       } catch {
         if (active) {
           setError('Could not read the map picture.');
@@ -130,11 +151,11 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
   const shown = useMemo(() => newWallCoverage(draft, existing, Math.max(.5, (loaded?.cellPx ?? 0) * .04)), [draft, existing, loaded]);
   const n = shown.length;
   function pick(e: MouseEvent) {
-    if (!loaded || !canvas.current || busy || saving || !current || tool === 'review') return;
+    if (!loaded || !canvas.current || busy || saving || pending || !current || tool === 'review') return;
     const box = canvas.current.getBoundingClientRect();
     const p = { x: (e.clientX - box.left) * loaded.img.width / box.width, y: (e.clientY - box.top) * loaded.img.height / box.height };
     if (tool === 'exterior' || tool === 'material') {
-      trace(loaded, { options: { style: tool === 'exterior' ? 'outline' : 'lines', sample: p } }, draft);
+      trace(loaded, { options: { style: tool === 'exterior' ? 'outline' : 'lines', sample: p, detail } }, draft);
       return;
     }
     if (tool === 'cut') {
@@ -179,11 +200,12 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
     setAnchor(null);
   }
   async function apply() {
-    if (mapIdentity() !== opened.current || !loaded || !n || n > MAX_WALLS || busy || saveLock.current) return;
+    if (mapIdentity() !== opened.current || !loaded || !n || n > MAX_WALLS || busy || pending || saveLock.current) return;
     saveLock.current = true;
     setSaving(true);
     try {
       const ids = await client.addWalls(shown.map(s => ({ a: loaded.toScene(s.a), b: loaded.toScene(s.b), k: 'wall', open: false, vis, one: 0, h: height })), 'Auto wall map');
+      if (ids.length && mapIdentity() === opened.current) props.onAdded();
       toast(`Added ${ids.length} walls. Ctrl+Z undoes this batch.`, 'ok', 3500);
       props.onClose();
     } catch { setError('Could not save the walls. Please try again.'); }
@@ -195,10 +217,22 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
   return <Modal title="Auto wall map" width={860} onClose={() => { if (!saveLock.current) props.onClose(); }} footer={<>
     <span class="muted grow" role="status">{current ? busy ? 'Tracing walls…' : n > MAX_WALLS ? 'Too many pieces. Pick another sample.' : `${n} new walls` : 'The map changed. Reopen to trace it.'}</span>
     <button class="btn" disabled={saving} onClick={props.onClose}>Cancel</button>
-    <button class="btn primary" disabled={!current || busy || saving || !n || n > MAX_WALLS} onClick={() => void apply()}>Add {n} walls</button>
+    <button class="btn primary" disabled={!current || busy || pending || saving || !n || n > MAX_WALLS} onClick={() => void apply()}>Add {n} walls</button>
   </>}>
     {error && <p role="alert" class="hint warn">{error}</p>}
     {loaded && current && <>
+      <div class="wall-detail">
+        <label><strong>Wall detail</strong><output>{detail}</output>
+          <input type="range" aria-label="Wall detail" min={0} max={100} step={1} value={detail} disabled={busy || saving}
+            onInput={e => setDetail(e.currentTarget.valueAsNumber)}
+            onChange={e => {
+              const next = e.currentTarget.valueAsNumber;
+              if (!corrected && next !== options.detail) trace(loaded, { options: { ...options, detail: next } }, draft);
+            }} />
+          <span>Simpler</span><span>Finer</span>
+        </label>
+        {pending && !busy && corrected && <p class="hint">Retrace to replace your preview edits. Undo edit brings them back.</p>}
+      </div>
       <div class="row wrap">
         <label>Preview tool <select value={tool} disabled={busy || saving} onChange={e => {
           setTool(e.currentTarget.value as Tool);
@@ -208,12 +242,12 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
           {Object.entries({ review: 'Review', exterior: 'Pick exterior', material: 'Pick wall material', match: 'Match dividers', refit: 'Refit wall', add: 'Add wall', cut: 'Cut opening', remove: 'Remove segment' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select></label>
         <button class="btn small" onClick={() => setZoom(v => !v)}>{zoom ? 'Fit map' : 'Zoom in'}</button>
-        <button class="btn small" disabled={busy || saving || !history.current.length && !anchor} onClick={() => { if (end) setEnd(null); else if (anchor) setAnchor(null); else setDraft(history.current.pop()!); }}>Undo edit</button>
-        <button class="btn small" disabled={busy || saving} onClick={() => trace(loaded, { options: { style: 'auto' } }, draft)}>Retrace map</button>
+        <button class="btn small" disabled={busy || saving || !history.current.length && !anchor && !pending} onClick={undo}>Undo edit</button>
+        <button class={'btn small' + (pending ? ' primary' : '')} disabled={busy || saving} onClick={() => trace(loaded, { options: pending ? { ...options, detail } : { style: 'auto', detail } }, draft)}>Retrace map</button>
       </div>
       <p class="hint">{tool === 'review' && existing.length > 0 && 'Blue shows existing walls. '}{end ? 'Click a point on the curve, or the midpoint for straight.' : anchor ? 'Click the other end.' : guidance[tool]}</p>
       <div class="dw-view wall-map-view"><div class="dw-stage" style={{ width: zoom ? Math.max(1100, loaded.img.width * 2) + 'px' : `min(100%, ${48 * loaded.img.width / loaded.img.height}vh)` }}>
-        <canvas class="dw-canvas" ref={canvas} onClick={e => pick(e as unknown as MouseEvent)} />
+        <canvas class="dw-canvas" ref={canvas} style={{ cursor: tool === 'review' ? 'default' : 'crosshair' }} onClick={e => pick(e as unknown as MouseEvent)} />
         <svg class="dw-over" viewBox={`0 0 ${loaded.img.width} ${loaded.img.height}`}>
           {existing.map((s, i) => <line key={'e' + i} class="al-wall" x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} />)}
           {shown.slice(0, MAX_WALLS).map((s, i) => <line key={i} x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} />)}
@@ -222,7 +256,7 @@ export function DetectWallsModal(props: { client: TableClient; board: Board | nu
         </svg>
       </div></div>
       <div class="row wrap dw-controls-row">
-        <label class="numf">Height <input type="number" min={0} max={1000} value={height} onChange={e => setHeight(Math.max(0, Math.min(1000, Math.round(Number(e.currentTarget.value) || 0))))} /> ft</label>
+        <WallHeight value={height} onChange={setHeight} />
         <Toggle checked={vis} onChange={setVis} label="Players can see these walls" />
       </div>
     </>}

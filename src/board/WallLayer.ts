@@ -3,7 +3,7 @@ import { hatchTicks, wallLength, wallMid, type Wall, type WallKind } from '../co
 import type { Vec } from '../types';
 
 const COLOR: Record<WallKind, number> = { wall: 0xffd27a, door: 0xe8873a, window: 0x7fd8ff };
-const SELECT = 0x4da3ff;
+const SELECT = 0xb577ff;
 const HOVER = 0xffffff;
 
 export interface WallDrawOpts {
@@ -19,7 +19,7 @@ export interface WallDrawOpts {
   hover: string | null;
   /** everything highlighted with it (the whole run of a terrain contour) */
   hoverIds?: Set<string>;
-  /** show the end handles even for walls that are not selected (the Walls tool's edit mode) */
+  /** Show editable handles on selected or hovered walls. */
   handles: boolean;
 }
 
@@ -116,7 +116,7 @@ export class WallLayer {
       const hov = o.hoverIds ? o.hoverIds.has(s.id) : o.hover === s.id;
       if (!sel && !hov) continue;
       g.moveTo(s.a.x, s.a.y).lineTo(s.b.x, s.b.y);
-      g.stroke({ width: w + 5 * px, color: sel ? SELECT : HOVER, alpha: sel ? 0.55 : 0.3, cap: 'round' });
+      g.stroke({ width: w + 5 * px, color: sel ? SELECT : HOVER, alpha: sel ? 0.85 : 0.3, cap: 'round' });
     }
     if (o.handles) {
       // A selected terrain run shows handles only where it ends, not at every corner of its contour.
@@ -124,8 +124,8 @@ export class WallLayer {
       const key = (p: Vec) => `${Math.round(p.x * 50)},${Math.round(p.y * 50)}`;
       for (const s of all) if (s.face && o.selected.has(s.id)) for (const p of [s.a, s.b]) ends.set(key(p), (ends.get(key(p)) ?? 0) + 1);
       for (const s of all) {
-        if (s.face && !o.selected.has(s.id)) continue;
         const sel = o.selected.has(s.id);
+        if (!sel && (s.face || s.id !== o.hover)) continue;
         for (const p of [s.a, s.b]) {
           if (s.face && ends.get(key(p))! > 1) continue;
           g.circle(p.x, p.y, (sel ? 5 : 3.5) * px);

@@ -15,6 +15,19 @@ function picture(w: number, h: number, colour: (x: number, y: number) => number[
 const bar = (x: number, y: number, xx: number, yy: number) => ({ a: { x, y }, b: { x: xx, y: yy } });
 
 describe('Auto wall map', () => {
+  it('can pick up a fainter wall of the sampled material without picking up the floor', () => {
+    const img = picture(200, 150, (x, y) => {
+      if (x > 15 && x < 185 && Math.abs(y - 40) < 5) return [38, 44, 49, 255];
+      if (x > 15 && x < 185 && Math.abs(y - 95) < 5) return [47, 53, 58, 255];
+      return [173, 140, 104, 255];
+    });
+    const trace = (detail: number) => autoWallMap(img, 15, { style: 'lines', sample: { x: 80, y: 40 }, detail }).pieces;
+    const touches = (detail: number, y: number) => trace(detail).some(s => distToSeg({ x: 100, y }, s) < 4);
+    expect(touches(50, 40)).toBe(true);
+    expect(touches(50, 95)).toBe(false);
+    expect(touches(100, 95)).toBe(true);
+    expect(touches(100, 68)).toBe(false);
+  });
   it('leaves a field of uniform grass texture empty', () => {
     let seed = 17;
     const img = picture(190, 140, () => {

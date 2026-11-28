@@ -27,7 +27,8 @@ await dm.keyboard.press('b');
 await dm.locator('.flyout .fold-head').click();
 async function openDraft() {
   const open = dm.getByRole('button', {name: 'Auto wall map',exact:true});
-  if (!await open.count()) await dm.keyboard.press('b');
+  if (!await dm.locator('.wall-menu').count()) await dm.keyboard.press('b');
+  if (!await open.count()) await dm.locator('.wall-menu .fold-head').click();
   await open.click();
   await dm.getByRole('dialog', {name:'Auto wall map'}).waitFor();
   await dm.waitForFunction(() => /\d+ new walls/.test(document.querySelector('.modal-foot')?.textContent || ''));
@@ -35,6 +36,14 @@ async function openDraft() {
 await openDraft();
 const sampleCount=await dm.locator('.dw-over line:not(.al-wall)').count();
 check('sample rooms get a preview',sampleCount>0,String(sampleCount));
+const slider = dm.getByRole('slider', { name: 'Wall detail' });
+check('the slider starts calibrated and the height is Max', await slider.inputValue() === '50' && await dm.getByRole('dialog').getByRole('button', { name: 'Max', exact: true }).getAttribute('aria-pressed') === 'true');
+await slider.focus();
+await slider.press('End');
+await dm.waitForFunction(() => !document.querySelector('.wall-detail input').disabled);
+check('changing detail retraces the preview', await slider.inputValue() === '100' && await dm.getByRole('button', {name:'Undo edit'}).isEnabled());
+await dm.getByRole('button', {name:'Undo edit'}).click();
+check('undo restores the previous detail and outline', await slider.inputValue() === '50' && await dm.locator('.dw-over line:not(.al-wall)').count() === sampleCount);
 await dm.getByRole('button', {name:'Cancel'}).click();
 check('cancel leaves the scene empty', await dm.evaluate(()=>window.__vtt.client.wallsList().length===0));
 await dm.keyboard.press('Escape');
@@ -69,6 +78,13 @@ const rect=await canvas.boundingBox();
 await dm.getByLabel('Preview tool').selectOption('cut');
 await canvas.click({position:{x:rect.width*.5,y:rect.height*.5}});
 check('a doorway splits the divider',await count()===n+1);
+await slider.focus();
+await slider.press('Home');
+check('tuning protects a hand-cut doorway until retraced', await count() === n + 1 && await dm.getByRole('button', {name:/^Add \d+ walls?$/}).isDisabled());
+await dm.getByRole('button', {name:'Retrace map'}).click();
+await dm.waitForFunction(() => !document.querySelector('.wall-detail input').disabled);
+await dm.getByRole('button', {name:'Undo edit'}).click();
+check('undo retrace restores the doorway and slider', await count() === n + 1 && await slider.inputValue() === '50');
 await dm.getByRole('button',{name:'Undo edit'}).click();
 check('undo edit restores the preview',await count()===n);
 await dm.getByLabel('Preview tool').selectOption('refit');
@@ -81,7 +97,12 @@ await dm.getByRole('button', { name: /^Add \d+ walls?$/ }).click();
 await sleep(600);
 const walls = await dm.evaluate(() => window.__vtt.client.wallsList().map((w) => ({ a: w.a, b: w.b, k: w.k, h: w.h, vis: w.vis, one: w.one })));
 check('they were added', walls.length === before + n);
-check('as plain walls 10 ft high that players can see', walls.every((w) => w.k === 'wall' && w.h === 10 && w.vis === true && w.one === 0));
+check('as plain Max walls that players can see', walls.every((w) => w.k === 'wall' && w.h === 0 && w.vis === true && w.one === 0));
+check('applying opens Select for corrections', await dm.evaluate(() => window.__vtt.ui.data.wallMode === 'edit'));
+check('empty selection keeps settings folded and uses a normal cursor',
+  !await dm.locator('.wall-menu .wall-height').count() &&
+  await dm.locator('.wall-menu .fold-head').getAttribute('aria-expanded') === 'false' &&
+  await dm.locator('.board-host canvas').evaluate(c => c.style.cursor === 'default'));
 const on = (p) => [[200, 200, 1200, 200], [1200, 200, 1200, 800], [1200, 800, 200, 800], [200, 800, 200, 200], [700, 200, 700, 800]].some(([x0, y0, x1, y1]) => {
   const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.y - y0) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(p.x - (x0 + t * dx), p.y - (y0 + t * dy)) < 12;
@@ -128,6 +149,26 @@ const nearEdge = (p) => polys.some((poly) => poly.some((q, i) => { const r = pol
 check('their ends sit on the edge of the rock (within about half a square)', rockWalls.length > 0 && rockWalls.every((w) => nearEdge(w.a) && nearEdge(w.b)));
 await dm.keyboard.press('Control+z');
 await sleep(400);
+
+await dm.keyboard.press('v');
+await dm.keyboard.press('b');
+const panel = dm.locator('.wall-menu');
+check('reopening an empty map starts in Draw', await panel.getByRole('button', {name:'Draw', exact:true}).getAttribute('aria-pressed') === 'true');
+await panel.getByRole('button', {name:'Erase', exact:true}).click();
+check('erasing only offers the brush', !await panel.locator('.wall-height').count() && await panel.getByText('Brush diameter').isVisible());
+await dm.evaluate(() => window.__vtt.client.addWalls([0, 17].map((h,i) => ({
+  a:{x:100+i*100,y:100}, b:{x:100+i*100,y:300}, k:'wall', open:false, vis:true, one:0, h
+}))));
+await panel.getByRole('button', {name:'Select', exact:true}).click();
+await panel.getByRole('button', {name:'Select all', exact:true}).click();
+const heightBox = panel.getByRole('spinbutton', {name:'Wall height in feet'});
+check('mixed saved heights are shown explicitly', await heightBox.getAttribute('placeholder') === 'Mixed' && !await panel.locator('.chip.on').count());
+await heightBox.fill('37');
+await heightBox.press('Enter');
+await dm.waitForFunction(() => window.__vtt.client.wallsList().every(w => w.h === 37));
+await panel.getByRole('button', {name:'Max', exact:true}).click();
+await dm.waitForFunction(() => window.__vtt.client.wallsList().every(w => w.h === 0));
+check('custom heights and Max apply to the selected walls', await heightBox.getAttribute('placeholder') === 'Max');
 
 console.log(errors.filter((e) => !/GL Driver|404|ReadPixels|GPU stall|willReadFrequently/.test(e)).join('\n') || 'no console problems');
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);

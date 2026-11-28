@@ -738,4 +738,23 @@ textarea:not(.text-editor):focus { border-color: var(--accent); }
 .wall-map-view { max-height: 49vh; }
 .wall-map-view .dw-stage { margin-inline: auto; }
 .wall-map-view .dw-over line { stroke-width: 1.6; }
+.wall-menu, .wall-advanced { display: flex; flex-direction: column; gap: 8px; }
+.wall-menu > * { flex-shrink: 0; }
+.wall-menu-title { justify-content: space-between; }
+.wall-menu .flyout-title, .wall-menu .seg { margin: 0; }
+.wall-menu .field-label { display: block; margin: 0 0 3px; }
+.wall-menu .ht-card .field-label { margin: 0; }
+.wall-menu .toggle { margin: 0; }
+.wall-select-all { align-self: flex-start; }
+.wall-delete { margin-left: auto; }
+.wall-height { display: grid; gap: 5px; }
+.wall-height-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.wall-height-presets .chip { flex: 1; padding: 3px 5px; }
+.wall-advanced { border-top: 1px solid var(--border); padding-top: 6px; }
+.wall-detail { margin-bottom: 10px; }
+.wall-detail label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.wall-detail input { width: 100%; grid-column: 1 / -1; margin: 0; }
+.wall-detail output, .wall-detail span { font-size: 12px; color: var(--muted); }
+.wall-detail span:last-child { text-align: right; }
+.dw-controls-row .wall-height { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .dw-controls-row { margin-top: 10px; }

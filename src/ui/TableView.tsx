@@ -519,7 +519,8 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
       {modal?.kind === 'autoLights' && <AutoLightsModal client={client} board={board} onClose={() => setModal(null)} />}
       {modal?.kind === 'player' && <PlayerCardModal client={client} uid={modal.uid} onClose={() => setModal(null)} />}
       {modal?.kind === 'addMap' && <AddMapModal client={client} ui={ui} board={board} onClose={() => setModal(null)} />}
-      {modal?.kind === 'detectWalls' && <DetectWallsModal client={client} board={board} onClose={() => setModal(null)} />}
+      {modal?.kind === 'detectWalls' && <DetectWallsModal client={client} board={board} onClose={() => setModal(null)}
+        onAdded={() => ui.set({ wallMode: 'edit', wallSel: new Set(), wallMapOpen: false })} />}
       {modal?.kind === 'colorHeights' && <AutoHeightModal client={client} board={board} onClose={() => setModal(null)} />}
       {modal?.kind === 'scenes' && <ScenesModal client={client} onClose={() => setModal(null)} onNew={() => setModal({ kind: 'newScene' })} onNewFolder={() => setModal({ kind: 'newFolder' })} />}
       {modal?.kind === 'library' && <LibraryModal client={client} onClose={() => setModal(null)} onUseMap={useLibraryMap} onAddToken={addLibraryToken} onAddSaved={(e) => { void addSavedToken(e); setModal(null); }} />}

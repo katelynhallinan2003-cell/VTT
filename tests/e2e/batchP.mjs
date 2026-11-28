@@ -95,13 +95,16 @@ await dm.screenshot({ path: '/tmp/shots/p2-door-window.png' });
 
 // ---- sight
 await dm.keyboard.press('v');
+await dm.evaluate(() => window.__vtt.client.resetFog('hidden'));
 await dm.evaluate(() => window.__vtt.client.updateScene({ fog: { enabled: true, vision: true, explore: true } }));
 const elf = await dm.evaluate(async ([x, y]) => window.__vtt.client.addToken({ x, y, name: 'Elf', size: 1, sight: 30 }), [gx(11.5), gy(12.5)]);
 await sleep(1200);
-const bounds = () => dm.evaluate(() => { const b = window.__vtt.board.visionG.getLocalBounds(); return { x0: b.minX, x1: b.maxX, y0: b.minY, y1: b.maxY }; });
-let b = await bounds();
-check('inside a closed room, sight stops at its walls (not the full 6 squares)', b.y0 >= gy(10) - 3 && b.y1 <= gy(14) + 3 && b.x0 >= gx(10) - 3, JSON.stringify(b));
-check('but it goes out through the window (a gap), not through the plain wall', b.x1 > gx(14) + cell * 0.5);
+const sees = async (i, j) => {
+  await dm.waitForFunction(() => window.__vtt.board.sightSettled() && window.__vtt.board.brightVision);
+  return dm.evaluate(p => window.__vtt.board.brightVision.contains(p), { x: gx(i), y: gy(j) });
+};
+check('inside the room, the closed walls and door stop sight', await sees(11.5, 13) && !await sees(11.5, 9.5) && !await sees(9.5, 12.5) && !await sees(11.5, 15));
+check('sight passes through the window', await sees(15, 12.5));
 await dm.screenshot({ path: '/tmp/shots/p3-sight-closed.png' });
 const poly = await dm.evaluate(() => [...window.__vtt.client.scene.fogOps.values()].filter((o) => o.t === 'poly').length);
 await dm.evaluate(() => window.__vtt.client.exploreNow());
@@ -114,8 +117,7 @@ await click([gx(11.5), gy(14)]);
 ws = await walls();
 check('clicking a door opens it', ws.find((w) => w.k === 'door').open === true);
 await sleep(200);
-b = await bounds();
-check('and sight now runs down through the doorway', b.y1 > gy(14) + cell * 2, JSON.stringify(b));
+check('and sight now runs down through the doorway', await sees(11.5, 16.5));
 await dm.screenshot({ path: '/tmp/shots/p4-sight-open.png' });
 await click([gx(11.5), gy(14)]);
 check('clicking again closes it', (await walls()).find((w) => w.k === 'door').open === false);
@@ -199,7 +201,7 @@ await stop.check();
 await sleep(300);
 
 // ---- edit mode: select, delete, drag an end, drag a wall, box-select, door double-click, undo
-await dm.locator('.flyout .seg button', { hasText: /^Edit$/ }).click();
+await dm.locator('.flyout .seg button', { hasText: /^Select$/ }).click();
 check('Edit mode is on', (await ui('wallMode')) === 'edit');
 const before = (await walls()).length;
 await click([gx(12.5), gy(10)]);

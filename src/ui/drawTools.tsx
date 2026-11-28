@@ -13,6 +13,7 @@ import { currentOverlay } from '../core/gridOverlay';
 import { WALL_KINDS, WALL_NAME, wallVisDefault, type WallKind } from '../core/walls';
 import type { Drawing, SpellSettings } from '../types';
 import { Toggle, toast, useClient, useUi } from './common';
+import { WallHeight } from './wallHeight';
 
 const TOOLS: { id: DrawTool; label: string; hint: string }[] = [
   { id: 'pen', label: 'Pen', hint: 'Hold and drag to draw freehand.' },
@@ -314,124 +315,107 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
   const allVis = sel.length > 0 && sel.every((w) => w.vis);
   const shownVis = d.wallVis ?? wallVisDefault(d.wallKind);
   const sightOn = !!meta?.fog.enabled && !!meta?.fog.vision;
-  return (
-    <div class="flyout">
-      <div class="flyout-title">Walls</div>
-      <div class="seg">
-        {([['draw', 'Draw'], ['edit', 'Edit'], ['erase','Erase']] as const).map(([k, label]) => <button key={k} class={d.wallMode === k ? 'on' : ''} onClick={() => ui.set({ wallMode: k, wallSel: new Set() })}>{label}</button>)}
-      </div>
-      {d.wallMode === 'draw' ? (
-        <>
-          <div class="seg">
-            {WALL_KINDS.map((k) => <button key={k} class={d.wallKind === k ? 'on' : ''} title={WALL_HINT[k]} onClick={() => ui.set({ wallKind: k, wallVis: null })}>{WALL_NAME[k]}</button>)}
-          </div>
-          <p class="hint">{WALL_HINT[d.wallKind]}</p>
-          <Toggle checked={shownVis} onChange={(v) => ui.set({ wallVis: v })} label="Players can see it" hint="Hidden walls still work." />
-          {d.wallKind !== 'door' && (
-            <>
-              <span class="field-label">Shape</span>
-              <div class="seg grid-choices">
-                {([['line', 'Lines'], ['box', 'Box'], ['free', 'Freehand'], ['circle', 'Round']] as const).map(([k, label]) => (
-                  <button key={k} class={d.wallShape === k ? 'on' : ''} title={SHAPE_HINT[k]} onClick={() => ui.set({ wallShape: k })}>{label}</button>
-                ))}
-              </div>
-              {(d.wallShape === 'free' || d.wallShape === 'circle') && (
-                <>
-                  <span class="field-label">Corners</span>
-                  <div class="seg">
-                    {([['low', 'Few'], ['mid', 'Some'], ['high', 'Many']] as const).map(([k, label]) => <button key={k} class={d.wallDetail === k ? 'on' : ''} onClick={() => ui.set({ wallDetail: k })}>{label}</button>)}
-                  </div>
-                </>
-              )}
-              <Toggle checked={d.wallOne !== 0} onChange={(v) => ui.set({ wallOne: v ? (d.wallOne || 1) : 0 })} label="One-way"
-                hint="Ticks mark the affected side." />
-              {d.wallOne !== 0 && (
-                <div class="seg">
-                  <button class={d.wallOne === 1 ? 'on' : ''} title="The side on your right as you draw from the first point to the next" onClick={() => ui.set({ wallOne: 1 })}>Stops its right</button>
-                  <button class={d.wallOne === -1 ? 'on' : ''} title="The side on your left as you draw from the first point to the next" onClick={() => ui.set({ wallOne: -1 })}>Stops its left</button>
-                </div>
-              )}
-            </>
-          )}
-          <div>
-            <NumField label="Height" value={d.wallH} min={0} max={1000} step={5} unit="ft" title="How tall it is above the ground it stands on. 0 means too tall to get over. Anything higher than the top sees and flies over it." onCommit={(n) => ui.set({ wallH: Math.max(0, Math.round(n)) })} />
-            {d.wallH === 0 && <span class="hint"> 0 means full height.</span>}
-          </div>
-          <span class="field-label">Snap ends to</span>
-          <div class="seg wrap">
-            {([['corner', 'Corners'], ['half', 'Halves'], ['off', 'Free']] as const).map(([k, label]) => <button key={k} title={k === 'half' ? 'Snap to corners and half-grid points' : label} class={d.wallSnap === k ? 'on' : ''} onClick={() => ui.set({ wallSnap: k })}>{label}</button>)}
-          </div>
-          <span class="hint">{d.wallKind === 'door' || d.wallShape === 'line' ? 'Click to join segments. Enter to finish.' : d.wallShape === 'free' ? 'Drag to trace a wall.' : d.wallShape === 'circle' ? 'Drag from the centre to the edge.' : 'Drag between opposite corners.'}</span>
-
-        </>
-      ) : d.wallMode === 'erase' ? (
-        <>
-          <span class="field-label">Brush diameter</span>
-          <div class="seg">{[0.5,1,2,4].map(n=><button key={n} class={d.wallBrush===n ? 'on' : ''} onClick={()=>ui.set({wallBrush:n})}>{n*client.grid.ft} ft</button>)}</div>
-        </>
-      ) : (
-        <div class="ht-card">
-          <div class="row">
-            <strong>{sel.length ? (selRuns === 1 ? `Selected ${WALL_NAME[sel[0].k].toLowerCase()}` : `${selRuns} walls selected`) : 'Nothing selected'}</strong>
-            <span class="grow" />
-            {walls.length > sel.length && <button class="btn small" onClick={() => ui.set({ wallSel: new Set(walls.map((w) => w.id)) })}>Select all</button>}
-          </div>
-          {sel.length > 0 ? (
-            <>
-              <div class="seg">
-                {WALL_KINDS.map((k) => <button key={k} class={kinds.size === 1 && kinds.has(k) ? 'on' : ''} onClick={() => void client.updateWalls(ids, { k }, 'Change wall type')}>{WALL_NAME[k]}</button>)}
-              </div>
-              <Toggle checked={allVis} onChange={(v) => void client.updateWalls(ids, { vis: v }, v ? 'Show wall to players' : 'Hide wall from players')} label="Players can see it" />
-              {canOne.length > 0 && (
-                <>
-                  <Toggle checked={canOne.every((w) => w.one !== 0)} onChange={(v) => void client.updateWalls(canOne.map((w) => w.id), { one: v ? 1 : 0 }, v ? 'Make one-way' : 'Make two-way')} label="One-way"
-                    hint="Stops only what is on the ticked side." />
-                  {canOne.some((w) => w.one !== 0) && <button class="btn small" title="Swap which side is stopped (X)" onClick={() => void client.flipWalls(ids)}>Flip the stopped side (X)</button>}
-                </>
-              )}
-              <div>
-                <NumField label="Height" value={sel[0].h} min={0} max={1000} step={5} unit="ft" title="How tall above the ground it stands on. 0 means too tall to get over. Anything higher than the top sees and flies over it."
-                  onCommit={(n) => void client.updateWalls(ids, { h: Math.max(0, Math.round(n)) }, 'Change wall height')} />
-                {sel[0].h === 0 && <span class="hint"> 0: full height</span>}
-              </div>
-              {doors.length > 0 && (
-                <div class="seg">
-                  <button class={doors.every((w) => !w.open) ? 'on' : ''} onClick={() => void client.updateWalls(doors.map((w) => w.id), { open: false }, `Close ${openWord}`)}>Closed</button>
-                  <button class={doors.every((w) => w.open) ? 'on' : ''} onClick={() => void client.updateWalls(doors.map((w) => w.id), { open: true }, `Open ${openWord}`)}>Open</button>
-                </div>
-              )}
-              <div class="row wrap">
-                <button class="btn small danger" onClick={() => { void client.removeWalls(ids); ui.set({ wallSel: new Set() }); }}>Delete {selRuns > 1 ? 'walls' : WALL_NAME[sel[0].k].toLowerCase()}</button>
-              </div>
-            </>
-          ) : <p class="hint">Select a wall to edit its corners or height.</p>}
-        </div>
-      )}
-      {client.drawingsSorted().some(s => s.hz != null && !s.dt && !s.dl) && <span class="terrain-key"><i />Terrain wall</span>}
-      <div class="ht-card">
-        <button type="button" class="fold-head" aria-expanded={d.wallMapOpen} onClick={() => ui.set({ wallMapOpen: !d.wallMapOpen })}>
-          <span class="fold-caret" aria-hidden="true">{d.wallMapOpen ? '▾' : '▸'}</span>
-          <strong>Advanced</strong>
-        </button>
-        {d.wallMapOpen && (
-          <>
-            {props.onDetect && <button class="btn small" onClick={props.onDetect}>Auto wall map</button>}
-            <Toggle checked={!!meta?.wallStop} onChange={(v) => void client.updateScene({ wallStop: v })} label="Apply walls to player movement" hint="Full-height walls block. Finite walls cost climbing." />
-            <Toggle checked={d.wallIgnore} onChange={(v) => ui.set({ wallIgnore: v })} label="DM can move tokens through walls" hint="Holding Q while you drag does it once." />
-            <Toggle checked={d.showWalls} onChange={(v) => ui.set({ showWalls: v })} label="Show walls when this tool is closed" hint="Only on your screen." />
-            {walls.length > 0 && <button class="btn small danger" onClick={async () => { await client.removeWalls(walls.map((w) => w.id)); ui.set({ wallSel: new Set() }); toast('Cleared all the walls (Ctrl+Z brings them back)', 'info', 2200); }}>Clear all walls</button>}
-          </>
-        )}
-        {!sightOn && (
-          <button class="btn small" onClick={() => void client.updateScene({ fog: { enabled: true, vision: true } })}>Turn on fog and token sight</button>
-        )}
-      </div>
-      <div class="row wrap">
-        <span class="hint">{runs.size ? `${runs.size} wall${runs.size > 1 ? 's' : ''}` : 'No walls yet'}</span>
-        <span class="grow" />
-      </div>
+  const drawing = d.wallMode === 'draw';
+  const selecting = d.wallMode === 'edit';
+  const selection = selecting && sel.length > 0;
+  const sameHeight = sel.every(w => w.h === sel[0].h);
+  const changeHeight = (h: number) => {
+    if (drawing) ui.set({ wallH: h });
+    else if (selection) void client.updateWalls(ids, { h }, 'Change wall height');
+  };
+  return <div class="flyout wall-menu">
+    <div class="row wall-menu-title">
+      <strong class="flyout-title">Walls</strong>
+      {runs.size > 0 && <span class="hint">{runs.size} {runs.size === 1 ? 'wall' : 'walls'}</span>}
     </div>
-  );
+    <div class="seg" aria-label="Wall tool">
+      {([['draw', 'Draw'], ['erase', 'Erase'], ['edit', 'Select']] as const).map(([k, label]) =>
+        <button key={k} class={d.wallMode === k ? 'on' : ''} aria-pressed={d.wallMode === k}
+          onClick={() => { if (d.wallMode !== k) ui.set({ wallMode: k, wallSel: new Set() }); }}>{label}</button>)}
+    </div>
+    {selecting && walls.length > sel.length && <button class="btn small wall-select-all"
+      onClick={() => ui.set({ wallSel: new Set(walls.map(w => w.id)) })}>Select all</button>}
+    {drawing || selection ? <section class="ht-card">
+      <div class="row">
+        <strong>{drawing ? 'Next wall you draw' : selRuns === 1 ? `Selected ${WALL_NAME[sel[0].k].toLowerCase()}` : `${selRuns} walls selected`}</strong>
+        {selection && <button class="btn small danger wall-delete" onClick={() => {
+          void client.removeWalls(ids);
+          ui.set({ wallSel: new Set() });
+        }}>Delete</button>}
+      </div>
+      <div class="seg" aria-label="Wall type">
+        {WALL_KINDS.map(k => {
+          const active = drawing ? d.wallKind === k : kinds.size === 1 && kinds.has(k);
+          return <button key={k} class={active ? 'on' : ''} aria-pressed={active} title={WALL_HINT[k]} onClick={() => {
+            if (drawing) ui.set({ wallKind: k, wallVis: null });
+            else void client.updateWalls(ids, { k }, 'Change wall type');
+          }}>{WALL_NAME[k]}</button>;
+        })}
+      </div>
+      <WallHeight value={drawing ? d.wallH : sameHeight ? sel[0].h : undefined} onChange={changeHeight} />
+      {selection && doors.length > 0 && <div class="seg" aria-label="Opening">
+        <button class={doors.every(w => !w.open) ? 'on' : ''} onClick={() => void client.updateWalls(doors.map(w => w.id), { open: false }, `Close ${openWord}`)}>Closed</button>
+        <button class={doors.every(w => w.open) ? 'on' : ''} onClick={() => void client.updateWalls(doors.map(w => w.id), { open: true }, `Open ${openWord}`)}>Open</button>
+      </div>}
+      <Toggle checked={drawing ? shownVis : allVis} onChange={v => {
+        if (drawing) ui.set({ wallVis: v });
+        else void client.updateWalls(ids, { vis: v }, v ? 'Show wall to players' : 'Hide wall from players');
+      }} label="Visible to players" />
+    </section> : d.wallMode === 'erase' ? <div>
+      <span class="field-label">Brush diameter</span>
+      <div class="wall-height-presets">{[.5, 1, 2, 4].map(n => <button key={n} class={'chip' + (d.wallBrush === n ? ' on' : '')}
+        aria-pressed={d.wallBrush === n} onClick={() => ui.set({ wallBrush: n })}>{Math.round(n * client.grid.ft)} ft</button>)}</div>
+    </div> : null}
+    {drawing && d.wallKind !== 'door' && <div>
+      <span class="field-label">Shape</span>
+      <div class="seg">{([['line', 'Lines'], ['box', 'Box'], ['free', 'Freehand'], ['circle', 'Round']] as const).map(([k, label]) =>
+        <button key={k} class={d.wallShape === k ? 'on' : ''} aria-pressed={d.wallShape === k} title={SHAPE_HINT[k]} onClick={() => ui.set({ wallShape: k })}>{label}</button>)}</div>
+    </div>}
+    <div class="wall-advanced">
+      <button type="button" class="fold-head" aria-expanded={d.wallMapOpen} onClick={() => ui.set({ wallMapOpen: !d.wallMapOpen })}>
+        <span class="fold-caret" aria-hidden="true">{d.wallMapOpen ? '▾' : '▸'}</span><strong>Advanced</strong>
+      </button>
+      {d.wallMapOpen && <>
+        {(drawing || selection) && <div class="ht-card">
+          <span class="field-label">Snap ends to</span>
+          <div class="seg">
+            {([['corner', 'Corners'], ['half', 'Halves'], ['off', 'Free']] as const).map(([k, label]) =>
+              <button key={k} class={d.wallSnap === k ? 'on' : ''} onClick={() => ui.set({ wallSnap: k })}>{label}</button>)}
+          </div>
+          {drawing && d.wallKind !== 'door' && (d.wallShape === 'free' || d.wallShape === 'circle') && <>
+            <span class="field-label">Corners</span>
+            <div class="seg">{([['low', 'Few'], ['mid', 'Some'], ['high', 'Many']] as const).map(([k, label]) =>
+              <button key={k} class={d.wallDetail === k ? 'on' : ''} onClick={() => ui.set({ wallDetail: k })}>{label}</button>)}</div>
+          </>}
+          {(drawing ? d.wallKind !== 'door' : canOne.length > 0) && <>
+            <Toggle checked={drawing ? d.wallOne !== 0 : canOne.every(w => w.one !== 0)} label="One-way" onChange={v => {
+              if (drawing) ui.set({ wallOne: v ? d.wallOne || 1 : 0 });
+              else void client.updateWalls(canOne.map(w => w.id), { one: v ? 1 : 0 }, v ? 'Make one-way' : 'Make two-way');
+            }} />
+            {drawing && d.wallOne !== 0 && <div class="seg">
+              <button class={d.wallOne === 1 ? 'on' : ''} onClick={() => ui.set({ wallOne: 1 })}>Stops its right</button>
+              <button class={d.wallOne === -1 ? 'on' : ''} onClick={() => ui.set({ wallOne: -1 })}>Stops its left</button>
+            </div>}
+            {selection && canOne.some(w => w.one !== 0) && <button class="btn small" onClick={() => void client.flipWalls(ids)}>Flip the stopped side</button>}
+          </>}
+        </div>}
+        <section class="ht-card">
+          <strong>This map</strong>
+          {props.onDetect && <button class="btn small" onClick={props.onDetect}>Auto wall map</button>}
+          <Toggle checked={!!meta?.wallStop} onChange={v => void client.updateScene({ wallStop: v })} label="Apply walls to player movement" />
+          {!sightOn && <button class="btn small" onClick={() => void client.updateScene({ fog: { enabled: true, vision: true } })}>Turn on fog and token sight</button>}
+          {walls.length > 0 && <button class="btn small danger" onClick={async () => {
+            await client.removeWalls(walls.map(w => w.id));
+            ui.set({ wallSel: new Set() });
+            toast('Cleared all walls. Ctrl+Z brings them back.', 'info', 2200);
+          }}>Clear all walls</button>}
+        </section>
+        <Toggle checked={d.wallIgnore} onChange={v => ui.set({ wallIgnore: v })} label="DM can move tokens through walls" />
+        <Toggle checked={d.showWalls} onChange={v => ui.set({ showWalls: v })} label="Show walls when this tool is closed" />
+        {client.drawingsSorted().some(s => s.hz != null && !s.dt && !s.dl) && <span class="terrain-key"><i />Terrain wall</span>}
+      </>}
+    </div>
+  </div>;
 }
 
 function SpellHeightField({label,height,assigned,change}:{label:string;height:number;assigned?:number;change:(z?:number)=>void}){

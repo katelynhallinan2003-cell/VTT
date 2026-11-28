@@ -51,6 +51,7 @@ const labels = () => dm.evaluate(() => window.__vtt.board.plotLabels.filter((l) 
 await dm.keyboard.press('b');
 await dm.locator('.flyout-title', { hasText: /^Walls$/ }).waitFor();
 check('the panel offers Lines, Box, Freehand and Round', (await dm.locator('.flyout .seg button', { hasText: /^(Lines|Box|Freehand|Round)$/ }).count()) === 4);
+await dm.getByRole('button', { name: 'Advanced', exact: true }).click();
 check('and a One-way switch and a Height box', (await dm.locator('.flyout label.toggle', { hasText: 'One-way' }).count()) === 1 && (await dm.locator('.flyout .numf', { hasText: 'Height' }).count()) === 1);
 await dm.locator('.flyout .seg button', { hasText: /^Door$/ }).click();
 check('doors are always one piece: no shape or one-way choices for them', (await dm.locator('.flyout .seg button', { hasText: /^Freehand$/ }).count()) === 0 && (await dm.locator('.flyout label.toggle', { hasText: 'One-way' }).count()) === 0);
@@ -83,7 +84,10 @@ check('dragging the one at the top down goes through (it drops off the edge)', n
 await dm.evaluate(() => window.__vtt.client.updateScene({ fog: { enabled: true, vision: true, explore: false } }));
 await dm.evaluate(([a, b]) => { window.__vtt.client.updateToken(a, { sight: 40, x: window.__vtt.client.grid.ox + 12.5 * window.__vtt.client.grid.cell, y: window.__vtt.client.grid.oy + 12.5 * window.__vtt.client.grid.cell }); window.__vtt.client.updateToken(b, { sight: 0 }); }, [below, above]);
 await sleep(900);
-const sees = (x, y) => dm.evaluate(([px, py]) => window.__vtt.board.visionG.containsPoint({ x: px, y: py }), [x, y]);
+const sees = async (x, y) => {
+  await dm.waitForFunction(() => window.__vtt.board.sightSettled() && window.__vtt.board.brightVision);
+  return dm.evaluate(p => window.__vtt.board.brightVision.contains(p), { x, y });
+};
 check('the one at the bottom sees the floor around it', await sees(gx(12.5), gy(12.5) + cell));
 check('but nothing straight past the wall', !(await sees(gx(12.5), gy(8.5))));
 await dm.evaluate(([a, c]) => { window.__vtt.client.updateToken(a, { sight: 0 }); window.__vtt.client.updateToken(c, { sight: 40, x: window.__vtt.client.grid.ox + 12.5 * window.__vtt.client.grid.cell, y: window.__vtt.client.grid.oy + 7.5 * window.__vtt.client.grid.cell }); }, [below, above]);
@@ -95,7 +99,7 @@ await dm.evaluate(() => window.__vtt.client.updateScene({ fog: { enabled: false 
 
 // ---- editing: flip the side, switch one-way off
 await dm.keyboard.press('b');
-await dm.locator('.flyout .seg button', { hasText: /^Edit$/ }).click();
+await dm.locator('.flyout .seg button', { hasText: /^Select$/ }).click();
 await click([gx(13), gy(10)]);
 check('clicking the wall selects it and the panel shows its one-way switch', (await dm.evaluate(() => window.__vtt.ui.data.wallSel.size)) === 1 && (await dm.locator('.ht-card label.toggle', { hasText: 'One-way' }).count()) === 1);
 await dm.keyboard.press('x');
@@ -157,7 +161,7 @@ check('and one at 35 passes', (await allowed(from, to, below)) === true);
 await dm.evaluate((i) => window.__vtt.client.updateToken(i, { fly: false, elev: 0 }), below);
 // sight over a wall: a high flyer sees over it
 await dm.keyboard.press('b');
-await dm.locator('.flyout .seg button', { hasText: /^Edit$/ }).click();
+await dm.locator('.flyout .seg button', { hasText: /^Select$/ }).click();
 await click([gx(11), gy(16)]);
 check('selecting a tall wall says how tall', (await labels()).some((l) => /10 ft tall/.test(l)), JSON.stringify(await labels()));
 await dm.locator('.ht-card .numf', { hasText: 'Height' }).locator('input').fill('25');
@@ -251,7 +255,7 @@ check('undone one wall at a time', (await walls()).length === 0);
 await dm.locator('.flyout .seg button', { hasText: /^Lines$/ }).click();
 await drag([gx(10), gy(20)], [gx(16), gy(20)]);
 await dm.keyboard.press('Escape');
-await dm.locator('.flyout .seg button', { hasText: /^Edit$/ }).click();
+await dm.locator('.flyout .seg button', { hasText: /^Select$/ }).click();
 await dbl([gx(13), gy(20)]);
 ws = await walls();
 check('double-clicking a wall gives it a corner there (two walls)', ws.length === 2 && near(ws[0].b.x, gx(13)) && near(ws[1].a.x, gx(13)), JSON.stringify(ws.map((w) => [w.a.x, w.b.x])));

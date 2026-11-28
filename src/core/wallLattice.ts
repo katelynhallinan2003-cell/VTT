@@ -26,7 +26,7 @@ function periodicLines(v: Float64Array) {
   return { strength, pitch, offset };
 }
 
-export function latticeWalls(img: PixelImage, material: Uint8Array): Piece[] | undefined {
+export function latticeWalls(img: PixelImage, material: Uint8Array, evidenceRequired = 1): Piece[] | undefined {
   const { width: w, height: h, data } = img, cols = new Float64Array(w), rows = new Float64Array(h);
   for (let i = 0; i < material.length; i++) if (material[i]) {
     cols[i % w] += 1 / h;
@@ -84,8 +84,8 @@ export function latticeWalls(img: PixelImage, material: Uint8Array): Piece[] | u
     const sides = [sample(-.46), sample(.46)].filter(s => s !== undefined);
     if (!sides.length) return false;
     const side = sides.reduce((a, b) => a.texture < b.texture ? a : b);
-    if (mid.colour > .5 && mid.colour - side.colour > .18) return 2;
-    return mid.texture > Math.max(13, side.texture * 1.7 + 3) ? 1 : 0;
+    if (mid.colour > .5 * evidenceRequired && mid.colour - side.colour > .18 * evidenceRequired) return 2;
+    return mid.texture > Math.max(13, side.texture * 1.7 + 3) * evidenceRequired ? 1 : 0;
   }
   for (const horizontal of [true, false]) {
     const cross = horizontal ? ys : xs, along = horizontal ? xs : ys;

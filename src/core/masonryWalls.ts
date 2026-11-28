@@ -40,7 +40,7 @@ function cut(graph: Link[][], source: number, sink: number) {
   }
 }
 
-export function masonryWalls(img: PixelImage, rooms: Uint8Array): Piece[] | undefined {
+export function masonryWalls(img: PixelImage, rooms: Uint8Array, boundaryCost = 1): Piece[] | undefined {
   const grid = findGrid(img);
   if (!grid || grid.cut.hex || grid.strength < 5) return;
   const { p, x, y } = grid.cut, { width: w, height: h } = img;
@@ -110,7 +110,7 @@ export function masonryWalls(img: PixelImage, rooms: Uint8Array): Piece[] | unde
   function edge(i: number, j: number, a: Vec, b: Vec) {
     const { band: evidence, seam } = strength(a, b);
     const cost = .06 + 1.95 * Math.exp(-.62 * Math.max(evidence - .8, 0)) + Math.min(9, Math.max(0, seam - 4) * .65);
-    connect(i, j, cost, cost);
+    connect(i, j, cost * boundaryCost, cost * boundaryCost);
     edges.push({ i, j, wall: { a, b }, strength: evidence });
   }
   for (let row = 0; row < ny; row++)for (let col = 0; col < nx; col++) {

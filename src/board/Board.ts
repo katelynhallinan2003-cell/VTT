@@ -175,7 +175,7 @@ export class Board {
   private liveSent = false;
   private seenDrawRev = -1;
   private seenLiveRev = -1;
-  private prevUi = { testMove: false, sharePlot: false, tool: 'select' as string, rulerColor: '', heights: 'auto' as string, draft: null as unknown, sel: null as unknown };
+  private prevUi = { testMove: false, sharePlot: false, tool: 'select' as string, rulerColor: '', heights: 'auto' as string, draft: null as unknown, sel: null as unknown, wallPlacement: '' };
   private distText!: Text;
 
   private cam = { zoom: 1, tx: 0, ty: 0 };
@@ -1757,7 +1757,7 @@ export class Board {
       for (const head of heads) {
         const ids = runs.get(head) ?? [head];
         const wl = this.client.wallGeometry().walls.get(ids[ids.length >> 1]);
-        if (wl && wl.h > 0 && li < 12) { const m = wallMid(wl); this.plotLabel(li++, `${Math.round(wl.h)} ft tall`, m.x, m.y - 10 / z, WALL_COLOR[wl.k]); }
+        if (wl && li < 12) { const m = wallMid(wl); this.plotLabel(li++, wl.h > 0 ? `${Math.round(wl.h)} ft tall` : 'Max', m.x, m.y - 10 / z, WALL_COLOR[wl.k]); }
       }
     }
     return li;
@@ -2083,7 +2083,9 @@ export class Board {
     this.updateCursor();
     const u = this.ui.data;
     const prev = this.prevUi;
-    this.prevUi = { testMove: u.testMove, sharePlot: u.sharePlot, tool: u.tool, rulerColor: u.rulerColor, heights: u.heightView, draft: u.fxDraft, sel: u.drawSel };
+    const wallPlacement = `${u.wallMode}/${u.wallKind}/${u.wallShape}`;
+    this.prevUi = { testMove: u.testMove, sharePlot: u.sharePlot, tool: u.tool, rulerColor: u.rulerColor, heights: u.heightView, draft: u.fxDraft, sel: u.drawSel, wallPlacement };
+    if (u.tool === 'wall' && wallPlacement !== prev.wallPlacement) this.wallStart = null;
     if (u.drawSel !== prev.sel && this.client.scene) this.refreshDraws();
     if (u.fxDraft !== prev.draft && this.client.scene) this.reconcileTokens();
     if (prev.testMove && !u.testMove && this.testMoves.size) this.resetTestMoves();
@@ -2093,6 +2095,7 @@ export class Board {
     if (prev.tool !== u.tool) {
       if(u.tool==='template' && this.client.scene?.meta)this.spellPainter.warm(this.sightSceneKey());
       if(u.tool==='template' && u.tplMode==='select' && !this.drawingsShown().some(d=>isTemplate(d.k))) this.ui.set({tplMode:'place'});
+      if (u.tool === 'wall' && u.wallMode !== 'draw' && !this.client.wallGeometry().walls.size) this.ui.set({ wallMode: 'draw' });
       this.cancelPress();
       this.invalidate();
       if (prev.tool === 'height' && this.selectedAreas().length) this.ui.selectDrawings([]);
@@ -2648,7 +2651,7 @@ export class Board {
     else if (this.spaceDown) c.style.cursor = 'grab';
     else if (u.tool === 'select') c.style.cursor = this.pointerW && this.hitToken(this.pointerW) ? 'grab' : 'default';
     else if (u.tool === 'height' && u.heightBucket) c.style.cursor = "url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2228%22 height=%2228%22 viewBox=%220 0 24 24%22%3E%3Cpath stroke=%22white%22 stroke-width=%222%22 fill=%22%232b3645%22 d=%22M3 12l9-9 9 9-9 9zM5 2l8 9%22/%3E%3Cpath fill=%22%2349aaff%22 d=%22M18 18l3-5 2 5q-2 5-5 0%22/%3E%3C/svg%3E') 3 12, crosshair";
-    else if ((u.tool === 'height' && !u.paintGradient && terrainBrushMode(u) === 'move') || (u.tool === 'template' && u.tplMode === 'select')) c.style.cursor = 'default';
+    else if ((u.tool === 'height' && !u.paintGradient && terrainBrushMode(u) === 'move') || (u.tool === 'template' && u.tplMode === 'select') || (u.tool === 'wall' && u.wallMode === 'edit')) c.style.cursor = 'default';
     else c.style.cursor = 'crosshair';
   }
 

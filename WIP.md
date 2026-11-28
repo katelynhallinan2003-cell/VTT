@@ -19,6 +19,8 @@ An issue the user says is still broken moves back up to *Open* with a note on wh
 
 - [ ] **#201 Smooth dragging with attached emanations** (added 2026-11-27). Long coast drags now reuse measured terrain and update the attached spell in the background. All five spell types tested at 144 Hz. Occasional browser frame drops still exceed the requested minimum.
 
+- [ ] **#210 Publish database rules automatically** (waiting on user) (added 2026-11-28): the user asked for Claude to be able to publish `database.rules.json` to Firebase project `vttproject-6df2f` itself instead of telling them to paste it, using keyless GitHub Actions access (a dedicated service account with a custom role holding only `firebasedatabase.instances.update`, Workload Identity Federation, only `main` of this repo), and for their partner's Claude to get the same. Built: `.github/workflows/publish-rules.yml`, `scripts/setup-firebase-deploy.sh`, docs in `docs/SETUP.md`. Left: the user runs the script once in Cloud Shell and sends back the service account email and the Workload Identity Provider name (or sets repository variables `GCP_DEPLOY_SA` and `GCP_WIF_PROVIDER`); then run the workflow once and confirm it is green. If the first run fails with a missing permission, add that one permission to the custom role.
+
 Carried over from the old `TASKS.md` on 2026-11-22 (asked 2026-11-21, before this file existed):
 
 - [ ] **#4 Players get "permission denied" when drawing or placing a template** (waiting on user) (added 2026-11-21):

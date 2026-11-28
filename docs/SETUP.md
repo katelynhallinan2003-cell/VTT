@@ -101,5 +101,21 @@ You can do this any time. It takes effect immediately.
 
 ## Updating
 
-Pull new code, push to `main`, and GitHub redeploys. If a release changes `database.rules.json`, re-paste it into the Rules tab
-(regenerate it with `npm run rules`, which writes it from `scripts/build-rules.mjs`).
+Pull new code, push to `main`, and GitHub redeploys. If a release changes `database.rules.json`, either re-paste it into the Rules tab
+(regenerate it with `npm run rules`, which writes it from `scripts/build-rules.mjs`) or set up automatic publishing below.
+
+### Optional: publish the rules automatically (no keys, no passwords)
+
+The `Publish database rules` workflow (`.github/workflows/publish-rules.yml`) sends `database.rules.json` to Firebase whenever it changes on `main`.
+It signs in with Workload Identity Federation, so nothing secret is stored in GitHub. Only the `main` branch of this repository is accepted, and the
+account it uses can do one thing: update the database rules.
+
+1. Open <https://shell.cloud.google.com> signed in as the owner of the Firebase project and run:
+   `curl -fsSL https://raw.githubusercontent.com/<you>/<repo>/main/scripts/setup-firebase-deploy.sh | bash`
+   (edit the project and repository names at the top of the script first if you forked this). It can be run again safely.
+2. It prints a **service account email** and a **Workload Identity Provider** name. They are not secrets.
+3. In GitHub: Settings > Secrets and variables > Actions > **Variables** > New repository variable. Add `GCP_DEPLOY_SA` (the email)
+   and `GCP_WIF_PROVIDER` (the provider name).
+4. Actions > Publish database rules > Run workflow, to check it. After that every rules change that reaches `main` goes live by itself.
+
+Anyone who can push to `main` can change the live rules this way, so keep write access to this repository to people you trust.

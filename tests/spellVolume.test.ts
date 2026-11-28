@@ -4,6 +4,8 @@ import {rayHit} from '../src/core/walls';
 import { describe,it,expect } from 'vitest';
 import { spellAxis, snapSpellFeet, spellVolume, type Spell, type SpellWorld } from '../src/core/spellVolume';
 import {heightNote} from '../src/core/height';
+import {cellPoly} from '../src/core/cells';
+import {pointInPoly} from '../src/core/draw';
 import { DEFAULT_GRID, normalizeDrawing, drawingToWire } from '../src/core/model';
 import { terrainEdges, patchStroke } from '../src/core/terrainEdges';
 import { terrainOf } from '../src/core/terrain';
@@ -34,11 +36,61 @@ describe('spell volumes',()=>{
       for(const dx of [-25,25]) expect(v.hits(point(x+dx),ground(point(x+dx)))).toBe(true);
     }
   });
+  it('gives the whole source footprint one ground state on a slope',()=>{
+    const ground=(p:{x:number})=>p.x*.25;
+    const world={segs:[],ground};
+    for(const [start,affected] of [[0,false],[8,true],[30,false]] as const) {
+      const d={k:'emanation' as const,bw:5,of:15,spell:{start,range:25}};
+      const end=point(32.5), v=spellVolume(d,a,end,grid,world);
+      for(const x of [-7,0,7]) for(const y of [-7,0,7])
+        expect(v.hitsGround(point(x,y))).toBe(affected);
+      const inside=v.cells(grid,true).filter(p=>Math.abs(p.x)<7.5 && Math.abs(p.y)<7.5);
+      expect(inside.length>0).toBe(affected);
+      if(start===0) {
+        expect(v.hitsGround(point(-12))).toBe(true);
+        expect(v.hits(point(-7),ground(point(-7)))).toBe(true);
+        expect(v.hits(a,0,15)).toBe(false);
+      }
+      for(const fast of [true,false]){
+        const pic=spellPicture({spell:d,a,b:end,color:'#ff7900',cover:false,fast},grid,world);
+        const img=pic.surface;
+        for(let k=0;k<pic.contact.length;k+=4)
+          expect(Math.abs(pic.contact[k])<5 && Math.abs(pic.contact[k+1])<5).toBe(false);
+        for(const x of [-5,0,5])for(const y of [-5,0,5]){
+          const i=Math.floor((x-img.x)*img.cols/img.w), j=Math.floor((y-img.y)*img.rows/img.h);
+          expect(img.rgba[(j*img.cols+i)*4+3]).toBe(0);
+        }
+      }
+    }
+  });
   it('can emit over a low obstruction but stops at a wall spanning its full height',()=>{
     const cast=(top:number)=>spellVolume({k:'emanation',bw:5,of:15,spell:{range:25,start:0,wrap:false}},a,point(32.5),grid,
       {segs:[{a:point(12,-100),b:point(12,100),top}],ground:()=>0});
     expect(cast(4).hits(point(20),0)).toBe(true);
     expect(cast(25).hits(point(20),0)).toBe(false);
+  });
+  it('cuts grid squares and hexes at an off-grid source footprint',()=>{
+    const a=point(1.2,2.3), b=point(33.7,2.3);
+    for(const shape of ['square','pointy','flat'] as const) for(const start of [0,8]){
+      const g={...grid,shape}, d={k:'emanation' as const,bw:5,of:15,spell:{start,range:25}};
+      const world={segs:[],ground:(p:{x:number})=>(p.x-a.x)*.25};
+      const pic=spellPicture({spell:d,a,b,color:'#ff7900',cover:true,fast:false},g,world);
+      const {fill,triangles}=pic;
+      const insideFill=(p:{x:number;y:number})=>{
+        if(pic.hex){
+          for(let i=0;i<fill.length;i+=2) if(pointInPoly(p,cellPoly(g,point(fill[i],fill[i+1])))) return true;
+        }else{
+          for(let i=0;i<fill.length;i+=4)
+            if(p.x>fill[i] && p.y>fill[i+1] && p.x<fill[i+2] && p.y<fill[i+3]) return true;
+        }
+        for(let i=0;i<triangles.length;i+=6)
+          if(pointInPoly(p,[0,2,4].map(j=>point(triangles[i+j],triangles[i+j+1])))) return true;
+        return false;
+      };
+      for(const dx of [-6.1,-2.1,2.1,6.1])for(const dy of [-2.2,2.2])
+        expect(insideFill(point(a.x+dx,a.y+dy))).toBe(start>0);
+      expect(insideFill(point(a.x+13.1,a.y+.3))).toBe(true);
+    }
   });
   it('wraps over a ridge to nearby ground and charges the actual detour',()=>{
     const cast=(wrap:boolean,peak:number,segs:SpellWorld['segs']=[])=>spellVolume(

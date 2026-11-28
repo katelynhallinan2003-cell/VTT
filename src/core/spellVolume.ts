@@ -561,6 +561,17 @@ export function spellVolume(d:Spell, a:Vec,b:Vec,grid:GridSettings,world:SpellWo
     if(!first) return false;
     return around(p,nearest,first) || (z!==nearest && around(p,z,first));
   }
+  // Treat the emitter's marked space as one unit of ground. A slope through
+  // its feet must not split that space into several ground targets. Creatures
+  // above or below it still use hits() at their actual elevations.
+  let sourceGroundHit: boolean | undefined;
+  function hitsGround(p: Vec): boolean {
+    if (own && (hex ? pointInPoly(p, own) : Math.abs(p.x-a.x) <= half && Math.abs(p.y-a.y) <= half)) {
+      if (!onMap(p, world.maps)) return false;
+      return sourceGroundHit ??= hits(a, ground(a));
+    }
+    return hits(p, ground(p));
+  }
   function cells(sampling:GridSettings=grid,groundOnly=false) {
     const out:Vec[]=[], seen=new Set<string>();
     const area={x:bounds.x-eps,y:bounds.y-eps,w:bounds.w+2*eps,h:bounds.h+2*eps};
@@ -573,7 +584,7 @@ export function spellVolume(d:Spell, a:Vec,b:Vec,grid:GridSettings,world:SpellWo
           const id=p.x+','+p.y;
           if(seen.has(id)) continue;
           seen.add(id);
-          if(hits(p,groundOnly ? ground(p) : undefined)) out.push(p);
+          if(groundOnly ? hitsGround(p) : hits(p)) out.push(p);
           if(!world.maps?.length && out.length>=MAX_COVERED && sampling===grid) return out;
         }
       }
@@ -584,6 +595,6 @@ export function spellVolume(d:Spell, a:Vec,b:Vec,grid:GridSettings,world:SpellWo
     const range=slice(p);
     return range ? [start+range[0]/px,start+range[1]/px] : null;
   }
-  return {geom,bounds,axis,edges,handle,hits,cells,heightSpan,hasWalls:walls.length>0,
+  return {geom,bounds,axis,edges,handle,hits,hitsGround,cells,heightSpan,footprint:own,hasWalls:walls.length>0,
     groundClips:elevated && (!!world.ground || rise!==0 || start!==0),feet:axis.feet};
 }

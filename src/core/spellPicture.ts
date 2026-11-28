@@ -1,5 +1,6 @@
 import { spellSurface, type SurfaceImage } from './spellSurface';
 import { cellPoly } from './cells';
+import { boundsOf } from './draw';
 import type { GridSettings, Vec } from '../types';
 import { isHex } from './hex';
 import { mapSegments, spellVolume, type Spell, type SpellWorld } from './spellVolume';
@@ -29,6 +30,34 @@ export function trimSpellCell(poly:Vec[],origin:Vec,axis:{ux:number;uy:number}):
     if((dp<0)!==(dq<0))out.push(lerp(p,q,dp/(dp-dq)));
   }
   return out;
+}
+
+// Split a convex polygon (or a single segment) at a half-plane. Clipping
+// against the footprint one side at a time leaves disjoint convex pieces.
+function splitAtEdge(points: Vec[], a: Vec, b: Vec) {
+  const inside: Vec[] = [], outside: Vec[] = [];
+  const side = (p: Vec) => (b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x);
+  for (let i=0; i<points.length; i++) {
+    const p=points[i], q=points[(i+1)%points.length], dp=side(p), dq=side(q);
+    if (dp>=0) inside.push(p);
+    if (dp<=0) outside.push(p);
+    if (points.length===2 && i===1) break;
+    if ((dp<0 && dq>0) || (dp>0 && dq<0)) {
+      const crossing=lerp(p,q,dp/(dp-dq));
+      inside.push(crossing);
+      outside.push(crossing);
+    }
+  }
+  return {inside,outside};
+}
+
+function outsideFootprint(points: Vec[], footprint: Vec[], emit: (piece: Vec[])=>void) {
+  const min=points.length===2 ? 2 : 3;
+  for (let i=0; i<footprint.length && points.length>=min; i++) {
+    const {inside,outside}=splitAtEdge(points,footprint[i],footprint[(i+1)%footprint.length]);
+    if (outside.length>=min) emit(outside);
+    points=inside;
+  }
 }
 export function spellOutline(v: Volume): Vec[] {
   const g = v.geom;
@@ -127,6 +156,12 @@ export function spellPicture(req: PictureRequest, grid: GridSettings, world: Spe
   const hex=cover && isHex(grid);
   if (cover) {
     const cells=v.cells(grid,true);
+    const footprint=v.footprint, box=footprint && boundsOf(footprint);
+    const nearSource=(left:number,top:number,right:number,bottom:number)=>box &&
+      left<box.x+box.w && right>box.x && top<box.y+box.h && bottom>box.y;
+    const fillPiece=(poly:Vec[])=>{
+      for(let i=2;i<poly.length;i++) triangles.push(poly[0].x,poly[0].y,poly[i-1].x,poly[i-1].y,poly[i].x,poly[i].y);
+    };
     const edges=new Map<string,[Vec,Vec]>();
     const key=(p:Vec)=>Math.round(p.x*10000)+','+Math.round(p.y*10000);
     for (const p of cells) {
@@ -137,7 +172,11 @@ export function spellPicture(req: PictureRequest, grid: GridSettings, world: Spe
         const id=ka<kb ? ka+';'+kb : kb+';'+ka;
         if(!edges.delete(id)) edges.set(id,[a,b]);
       }
-      if(hex) data.push(p.x,p.y);
+      if(hex) {
+        if(footprint && nearSource(p.x-grid.cell,p.y-grid.cell,p.x+grid.cell,p.y+grid.cell))
+          outsideFootprint(cell,footprint,fillPiece);
+        else data.push(p.x,p.y);
+      }
     }
     if(!hex) {
       cells.sort((a,b)=>a.y-b.y || a.x-b.x);
@@ -145,10 +184,26 @@ export function spellPicture(req: PictureRequest, grid: GridSettings, world: Spe
       for(let i=0;i<cells.length;){
         const p=cells[i++];let right=p.x+h;
         while(i<cells.length && cells[i].y===p.y && cells[i].x-h<=right+1e-6)right=cells[i++].x+h;
-        data.push(p.x-h,p.y-h,right,p.y+h);
+        const left=p.x-h,top=p.y-h,bottom=p.y+h;
+        if(footprint && nearSource(left,top,right,bottom))
+          outsideFootprint([{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}],footprint,fillPiece);
+        else data.push(left,top,right,bottom);
       }
     }
-    for(const [a,b] of edges.values()) for(const [l,r] of mapSegments(a,b,world.maps ?? [])) add(contact,l,r);
+    for(const [a,b] of edges.values()) for(const [l,r] of mapSegments(a,b,world.maps ?? [])) {
+      if(footprint && nearSource(Math.min(l.x,r.x),Math.min(l.y,r.y),Math.max(l.x,r.x),Math.max(l.y,r.y)))
+        outsideFootprint([l,r],footprint,([p,q])=>add(contact,p,q));
+      else add(contact,l,r);
+    }
+    if(footprint && v.hitsGround(a)) {
+      if(!world.maps?.length) fillPiece(footprint);
+      else for(const {x,y,w,h} of world.maps) {
+        const map=[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+        let part=footprint;
+        for(let i=0;i<4;i++) part=splitAtEdge(part,map[i],map[(i+1)%4]).inside;
+        fillPiece(part);
+      }
+    }
   } else if(solid) {
     const ring=spellOutline(v);
     for(let i=0;i<ring.length;i++) for(const [a,b] of mapSegments(ring[i],ring[(i+1)%ring.length],world.maps ?? [])) add(contact,a,b);
@@ -161,7 +216,7 @@ export function spellPicture(req: PictureRequest, grid: GridSettings, world: Spe
     const size=Math.max(grid.cell/subdivisions,Math.max(v.bounds.w,v.bounds.h)/maxCells);
     const x0=Math.floor(v.bounds.x/size)*size-size,y0=Math.floor(v.bounds.y/size)*size-size;
     const cols=Math.ceil((v.bounds.x+v.bounds.w-x0)/size)+1, rows=Math.ceil((v.bounds.y+v.bounds.h-y0)/size)+1;
-    const hit=(p:Vec)=>v.hits(p,world.ground?.(p) ?? 0);
+    const hit=v.hitsGround;
     type Corner=Vec & {inside:boolean};
     const corner=(x:number,y:number):Corner=>({x,y,inside:hit({x,y})});
     const row=(y:number)=>Array.from({length:cols+1},(_,i)=>corner(x0+i*size,y));

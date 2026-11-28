@@ -82,14 +82,8 @@ export function spellSurface(spell: Spell, a: Vec, v: Volume, grid: GridSettings
         dx: two[i].x - p.x,
         dy: two[i].y - p.y
       }));
-      for(const sign of [-1,1]) {
-        const z=sign<0 ? -radius : half*2+radius;
-        const normal=vec(0,0,sign),center=vertex(vec(0,0,z),normal);
-        for(let i=0;i<foot.length;i++) {
-          const p=foot[i],q=foot[(i+1)%foot.length];
-          tri(center,vertex(vec(p.x,p.y,z),normal),vertex(vec(q.x,q.y,z),normal),2);
-        }
-      }
+      // Leave the source footprint to the ground fill. Shading the shell's
+      // roof here gives even an excluded caster's square a spell tint.
     } else directions = Array.from({
       length: n
     }, (_, i) => ({

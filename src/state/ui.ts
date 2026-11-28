@@ -135,7 +135,7 @@ export interface UiData {
   showWalls: boolean;
   /** the DM walks through walls, and sees through them */
   wallIgnore: boolean;
-  /** the "On this map" switches in the Walls tool are unfolded (folded by default: set once, left alone) */
+  /** the "Advanced" switches in the Walls tool are unfolded (folded by default: set once, left alone) */
   wallMapOpen: boolean;
   /** DM: the initiative pop-up is open */
   initOpen: boolean;

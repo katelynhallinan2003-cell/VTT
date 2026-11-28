@@ -882,7 +882,7 @@ export class Board {
   }
 
   /**
-   * The main map picture, shrunk to at most `maxSide` pixels a side, for the "Detect walls" window.
+   * The main map picture, shrunk to at most `maxSide` pixels a side, for the Auto wall map preview.
    * `toScene` and `fromScene` convert between points in that sample and points on the board.
    */
   async readMapForWalls(maxSide: number): Promise<{ img: PixelImage; toScene: (p: Vec) => Vec; fromScene: (p: Vec) => Vec; cellPx: number } | { error: string }> {

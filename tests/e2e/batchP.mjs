@@ -186,8 +186,8 @@ check('and still move the other way', near(t.y, gy(11.5), 2), JSON.stringify(t))
 // ---- the panel's scene switches
 await dm.keyboard.press('b');
 await dm.locator('.flyout-title', { hasText: /^Walls$/ }).waitFor();
-const fold = dm.locator('.flyout .fold-head', { hasText: 'On this map' });
-check('the "On this map" switches start folded away', (await fold.getAttribute('aria-expanded')) === 'false' && (await dm.locator('.flyout label', { hasText: "Apply walls to player movement" }).count()) === 0);
+const fold = dm.locator('.flyout .fold-head', { hasText: 'Advanced' });
+check('the "Advanced" switches start folded away', (await fold.getAttribute('aria-expanded')) === 'false' && (await dm.locator('.flyout label', { hasText: "Apply walls to player movement" }).count()) === 0);
 await fold.click();
 check('and unfold with one click', (await fold.getAttribute('aria-expanded')) === 'true');
 const stop = dm.locator('.flyout label', { hasText: "Apply walls to player movement" }).locator('input');

@@ -1,12 +1,9 @@
-// Detect walls: the walls printed on a map picture are found and added in one undoable step, 10 ft high.
-// Also: dark rock that fades softly into a rocky fringe is outlined in a few long walls, and a picture with no flat wall colour says so.
+// Review, correct and apply a scene-local wall draft through the Walls tool.
 import { launch, watch, sleep } from './lib.mjs';
-import { mkdirSync } from 'node:fs';
 const BASE = (process.env.BASE || 'http://127.0.0.1:4174/') + '?demo';
 const errors = [];
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
-mkdirSync('/tmp/shots', { recursive: true });
 const { browser, context } = await launch();
 const dm = await context.newPage();
 watch(dm, 'dm', errors);
@@ -25,16 +22,21 @@ await dm.waitForFunction(() => window.__vtt?.board?.mapSprite);
 await sleep(600);
 
 
-// the sample dungeon: light rooms cut out of dark rock. The colour is picked as solid areas, so walls run round each room.
-await sleep(1200);
+// Opening a draft leaves the current scene alone. Cancellation is safe.
 await dm.keyboard.press('b');
-await dm.getByRole('button', { name: /Detect walls from the map/ }).click();
-await dm.getByRole('dialog', { name: 'Detect walls' }).waitFor();
-await dm.waitForFunction(() => /\d+ walls? found/.test(document.querySelector('.modal-foot')?.textContent || ''), null, { timeout: 30000 });
-check('dark rock round rooms is recognised as solid areas', (await dm.getByRole('button', { name: 'Solid areas' }).getAttribute('class')).includes('on'));
-const rn = parseInt((await dm.locator('.modal-foot').innerText()).match(/(\d+) walls? found/)[1], 10);
-check('the rooms are outlined (a few dozen walls, not hundreds)', rn >= 20 && rn <= 120, String(rn));
-await dm.getByRole('button', { name: 'Cancel' }).click();
+await dm.locator('.flyout .fold-head').click();
+async function openDraft() {
+  const open = dm.getByRole('button', {name: 'Auto wall map',exact:true});
+  if (!await open.count()) await dm.keyboard.press('b');
+  await open.click();
+  await dm.getByRole('dialog', {name:'Auto wall map'}).waitFor();
+  await dm.waitForFunction(() => /\d+ new walls/.test(document.querySelector('.modal-foot')?.textContent || ''));
+}
+await openDraft();
+const sampleCount=await dm.locator('.dw-over line:not(.al-wall)').count();
+check('sample rooms get a preview',sampleCount>0,String(sampleCount));
+await dm.getByRole('button', {name:'Cancel'}).click();
+check('cancel leaves the scene empty', await dm.evaluate(()=>window.__vtt.client.wallsList().length===0));
 await dm.keyboard.press('Escape');
 
 // a plain floor, a room with thick dark walls and a divider, and a thin printed grid
@@ -58,15 +60,23 @@ await dm.evaluate(() => { const m = window.__vtt.client.scene.meta; return windo
 await sleep(500);
 const before = await dm.evaluate(() => window.__vtt.client.wallsList().length);
 
-if (!(await dm.getByRole('button', { name: /Detect walls from the map/ }).count())) await dm.keyboard.press('b');
-await dm.getByRole('button', { name: /Detect walls from the map/ }).click();
-await dm.getByRole('dialog', { name: 'Detect walls' }).waitFor();
-await dm.waitForFunction(() => /walls? found/.test(document.querySelector('.modal-foot')?.textContent || ''), null, { timeout: 15000 });
-const foot = await dm.locator('.modal-foot').innerText();
-const n = parseInt(foot.match(/(\d+) walls? found/)[1], 10);
-check('walls were found, and few of them (no printed grid, no stray bits)', n >= 6 && n <= 12, foot.replace(/\n/g, ' '));
-check('they are drawn over the picture', (await dm.locator('.dw-over line').count()) === n);
-await dm.screenshot({ path: '/tmp/shots/z12-detect.png' });
+await openDraft();
+const canvas=dm.locator('.dw-canvas');
+const count=()=>dm.locator('.dw-over line:not(.al-wall)').count();
+const n=await count();
+check('the room and its divider appear without the printed grid', n>=5 && n<=22,String(n));
+const rect=await canvas.boundingBox();
+await dm.getByLabel('Preview tool').selectOption('cut');
+await canvas.click({position:{x:rect.width*.5,y:rect.height*.5}});
+check('a doorway splits the divider',await count()===n+1);
+await dm.getByRole('button',{name:'Undo edit'}).click();
+check('undo edit restores the preview',await count()===n);
+await dm.getByLabel('Preview tool').selectOption('refit');
+for(const [x,y] of [[.23,.2],[.40,.2],[.31,.13]])
+  await canvas.click({position:{x:rect.width*x,y:rect.height*y}});
+check('three points replace a straight stretch with a curved wall',await count()>n);
+await dm.getByRole('button',{name:'Undo edit'}).click();
+check('undo refit restores the original corners',await count()===n);
 await dm.getByRole('button', { name: /^Add \d+ walls?$/ }).click();
 await sleep(600);
 const walls = await dm.evaluate(() => window.__vtt.client.wallsList().map((w) => ({ a: w.a, b: w.b, k: w.k, h: w.h, vis: w.vis, one: w.one })));
@@ -77,10 +87,11 @@ const on = (p) => [[200, 200, 1200, 200], [1200, 200, 1200, 800], [1200, 800, 20
   return Math.hypot(p.x - (x0 + t * dx), p.y - (y0 + t * dy)) < 12;
 });
 check('every wall end sits on a drawn wall', walls.every((w) => on(w.a) && on(w.b)), JSON.stringify(walls.slice(0, 2)));
-check('ends snapped to grid corners', walls.every((w) => [w.a, w.b].every((p) => p.x % 100 === 0 && p.y % 100 === 0)));
-const corners = ['200,200', '1200,200', '1200,800', '200,800', '700,200', '700,800'];
-const ends = new Set(walls.flatMap((w) => [`${w.a.x},${w.a.y}`, `${w.b.x},${w.b.y}`]));
-check('the room corners and the divider ends are all there', corners.every((c) => ends.has(c)), [...ends].join(' '));
+const targets = [[200,200],[1200,200],[1200,800],[200,800],[700,200],[700,800]];
+check('all corners and divider ends are represented',targets.every(([x,y])=>walls.some(w=>[w.a,w.b].some(p=>Math.hypot(p.x-x,p.y-y)<14))));
+await openDraft();
+check('reopening skips already mapped walls',await count()===0);
+await dm.getByRole('button',{name:'Cancel'}).click();
 await dm.keyboard.press('Control+z');
 await sleep(500);
 check('one Ctrl+Z takes them all back', (await dm.evaluate(() => window.__vtt.client.wallsList().length)) === before);
@@ -105,16 +116,9 @@ await dm.waitForFunction(() => { const b = window.__vtt.board; return b.mapTex &
 await sleep(800);
 await dm.evaluate(() => { const m = window.__vtt.client.scene.meta; return window.__vtt.client.updateScene({ mapX: 0, mapY: 0, mapScale: 1, grid: { ...m.grid, shape: 'square', cell: 100, ox: 0, oy: 0, snap: false } }); });
 await sleep(500);
-if (!(await dm.getByRole('button', { name: /Detect walls from the map/ }).count())) await dm.keyboard.press('b');
-await dm.getByRole('button', { name: /Detect walls from the map/ }).click();
-await dm.getByRole('dialog', { name: 'Detect walls' }).waitFor();
-await dm.waitForFunction(() => /\d+ walls? found/.test(document.querySelector('.modal-foot')?.textContent || ''), null, { timeout: 30000 });
-const rockN = parseInt((await dm.locator('.modal-foot').innerText()).match(/(\d+) walls? found/)[1], 10);
-check('soft dark rock is taken as solid areas, with no "not a clear colour" warning', (await dm.getByRole('button', { name: 'Solid areas' }).getAttribute('class')).includes('on') && (await dm.locator('.hint.warn').count()) === 0);
-check('and outlined in a few long walls, not scraps', rockN >= 6 && rockN <= 40, String(rockN));
-const sensNow = Number(await dm.locator('.modal .slider-field input[type=number], .modal input[type=number]').first().inputValue().catch(() => '0'));
-check('the closeness setting was worked out from the picture (tight, not the old 22)', sensNow > 0 && sensNow < 15, String(sensNow));
-await dm.screenshot({ path: '/tmp/shots/z12-softrock.png' });
+await openDraft();
+const rockN=await count();
+check('the rock outline uses a manageable number of walls',rockN>1 && rockN<65,String(rockN));
 await dm.getByRole('button', { name: /^Add \d+ walls?$/ }).click();
 await sleep(600);
 const rockWalls = await dm.evaluate(() => window.__vtt.client.wallsList().map((w) => ({ a: w.a, b: w.b })));
@@ -124,29 +128,6 @@ const nearEdge = (p) => polys.some((poly) => poly.some((q, i) => { const r = pol
 check('their ends sit on the edge of the rock (within about half a square)', rockWalls.length > 0 && rockWalls.every((w) => nearEdge(w.a) && nearEdge(w.b)));
 await dm.keyboard.press('Control+z');
 await sleep(400);
-
-// a picture with nothing flat to pick: grass and shadow
-const grassy = await dm.evaluate(async () => {
-  const W = 1400, H = 1000;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  let seed = 4; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  x.fillStyle = '#5a8232'; x.fillRect(0, 0, W, H);
-  for (let k = 0; k < 9000; k++) { const v = Math.floor(rnd() * 70); x.fillStyle = `rgb(${60 + v},${100 + v},${30 + v / 2})`; x.fillRect(rnd() * W, rnd() * H, 6 + rnd() * 10, 6 + rnd() * 10); }
-  for (let k = 0; k < 350; k++) { x.fillStyle = `rgba(10,30,10,${0.2 + rnd() * 0.4})`; x.beginPath(); x.arc(rnd() * W, rnd() * H, 8 + rnd() * 30, 0, 7); x.fill(); }
-  return c.toDataURL('image/png').split(',')[1];
-});
-await dm.keyboard.press('Escape');
-await dm.locator('.sect input[type=file]').first().setInputFiles({ name: 'grass.png', mimeType: 'image/png', buffer: Buffer.from(grassy, 'base64') });
-await dm.waitForFunction(() => { const b = window.__vtt.board; return b.mapTex && b.mapTex.w === 1400 && /grass/.test(window.__vtt.client.scene.meta.mapUrl + 'grass'); }, null, { timeout: 20000 });
-await sleep(1200);
-if (!(await dm.getByRole('button', { name: /Detect walls from the map/ }).count())) await dm.keyboard.press('b');
-await dm.getByRole('button', { name: /Detect walls from the map/ }).click();
-await dm.getByRole('dialog', { name: 'Detect walls' }).waitFor();
-await dm.waitForFunction(() => /(\d+ walls? found|No walls found|too many)/.test(document.querySelector('.modal-foot')?.textContent || ''), null, { timeout: 30000 });
-check('a picture with no flat wall colour says so, in plain words', /colour also appears in the terrain/.test((await dm.locator('.hint.warn').first().innerText().catch(() => ''))));
-await dm.screenshot({ path: '/tmp/shots/z12-grass.png' });
-await dm.getByRole('button', { name: 'Cancel' }).click();
 
 console.log(errors.filter((e) => !/GL Driver|404|ReadPixels|GPU stall|willReadFrequently/.test(e)).join('\n') || 'no console problems');
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);

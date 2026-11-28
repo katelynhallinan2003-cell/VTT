@@ -735,3 +735,7 @@ textarea:not(.text-editor):focus { border-color: var(--accent); }
 .gradient-delete { position:absolute; top:0; right:0; font-size:16px; }
 .gradient-convert { display:block; padding:2px; color:#85bdff; font-size:11px; }
 .auto-height-map { display: block; width: 100%; height: min(53vh, 570px); margin: .65rem auto; background: var(--bg); cursor: crosshair; touch-action: none; }
+.wall-map-view { max-height: 49vh; }
+.wall-map-view .dw-stage { margin-inline: auto; }
+.wall-map-view .dw-over line { stroke-width: 1.6; }
+.dw-controls-row { margin-top: 10px; }

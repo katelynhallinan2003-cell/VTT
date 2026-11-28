@@ -137,7 +137,7 @@ await sleep(500);
 check('and it is back at 10 ft', (await dm.evaluate(() => window.__vtt.board.wallSegs().sight.length)) >= 12 && (await mv(C(15, 4), C(16, 4))));
 await dm.keyboard.press('Escape');
 await dm.keyboard.press('b');
-await dm.getByRole('button', {name:'On this map'}).click();
+await dm.getByRole('button', {name:'Advanced'}).click();
 check('automatic stair threshold is gone', await dm.getByText('Terrain wall threshold', {exact:true}).count() === 0);
 await dm.screenshot({path:'/tmp/shots/z3-walls-menu.png'});
 

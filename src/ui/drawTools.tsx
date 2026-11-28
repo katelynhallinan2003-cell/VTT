@@ -362,7 +362,6 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
             {([['corner', 'Corners'], ['half', 'Halves'], ['off', 'Free']] as const).map(([k, label]) => <button key={k} title={k === 'half' ? 'Snap to corners and half-grid points' : label} class={d.wallSnap === k ? 'on' : ''} onClick={() => ui.set({ wallSnap: k })}>{label}</button>)}
           </div>
           <span class="hint">{d.wallKind === 'door' || d.wallShape === 'line' ? 'Click to join segments. Enter to finish.' : d.wallShape === 'free' ? 'Drag to trace a wall.' : d.wallShape === 'circle' ? 'Drag from the centre to the edge.' : 'Drag between opposite corners.'}</span>
-          {props.onDetect && <button class="btn small" title="Look for the walls printed on the map picture and add them for you to check" onClick={props.onDetect}>Detect walls from the map…</button>}
 
         </>
       ) : d.wallMode === 'erase' ? (
@@ -412,13 +411,15 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
       <div class="ht-card">
         <button type="button" class="fold-head" aria-expanded={d.wallMapOpen} onClick={() => ui.set({ wallMapOpen: !d.wallMapOpen })}>
           <span class="fold-caret" aria-hidden="true">{d.wallMapOpen ? '▾' : '▸'}</span>
-          <strong>On this map</strong>
+          <strong>Advanced</strong>
         </button>
         {d.wallMapOpen && (
           <>
+            {props.onDetect && <button class="btn small" onClick={props.onDetect}>Auto wall map</button>}
             <Toggle checked={!!meta?.wallStop} onChange={(v) => void client.updateScene({ wallStop: v })} label="Apply walls to player movement" hint="Full-height walls block. Finite walls cost climbing." />
             <Toggle checked={d.wallIgnore} onChange={(v) => ui.set({ wallIgnore: v })} label="DM can move tokens through walls" hint="Holding Q while you drag does it once." />
             <Toggle checked={d.showWalls} onChange={(v) => ui.set({ showWalls: v })} label="Show walls when this tool is closed" hint="Only on your screen." />
+            {walls.length > 0 && <button class="btn small danger" onClick={async () => { await client.removeWalls(walls.map((w) => w.id)); ui.set({ wallSel: new Set() }); toast('Cleared all the walls (Ctrl+Z brings them back)', 'info', 2200); }}>Clear all walls</button>}
           </>
         )}
         {!sightOn && (
@@ -428,7 +429,6 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
       <div class="row wrap">
         <span class="hint">{runs.size ? `${runs.size} wall${runs.size > 1 ? 's' : ''}` : 'No walls yet'}</span>
         <span class="grow" />
-        {walls.length > 0 && <button class="btn small danger" onClick={async () => { await client.removeWalls(walls.map((w) => w.id)); ui.set({ wallSel: new Set() }); toast('Cleared all the walls (Ctrl+Z brings them back)', 'info', 2200); }}>Clear all walls</button>}
       </div>
     </div>
   );

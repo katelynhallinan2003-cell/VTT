@@ -119,6 +119,7 @@ export interface UiData {
   wallKind: WallKind;
   /** whether a new wall is drawn for the players (null = the default for its kind) */
   wallVis: boolean | null;
+  wallPlayersCanOpen: boolean;
   /** draw walls one segment at a time, as a box, freehand, or as a round room */
   wallShape: 'line' | 'box' | 'free' | 'circle';
   /** how many corners a freehand or round wall gets */
@@ -210,6 +211,7 @@ export class UiState {
     wallDetail: readStr('vtt-wall-detail', 'mid', ['low', 'mid', 'high'] as const),
     wallOne: (() => { try { const v = localStorage.getItem('vtt-wall-one'); return v === '1' ? 1 : v === '-1' ? -1 : 0; } catch { return 0; } })() as Side,
     wallH: (() => { try { const n = Number(localStorage.getItem('vtt-wall-h')); return Number.isFinite(n) && n > 0 ? Math.min(1000, Math.round(n)) : 0; } catch { return 0; } })(),
+    wallPlayersCanOpen: false,
     wallSnap: readStr('vtt-wall-snap', 'half', ['corner', 'half', 'off'] as const),
     wallBrush: 1,
     wallSel: new Set(),

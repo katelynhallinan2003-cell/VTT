@@ -81,6 +81,13 @@ const rules = {
             // players can only read the scene that is currently live
             '.read': `auth != null && (${OWNER} || ${ACTIVE})`,
             '.write': `auth != null && ${OWNER}`,
+            walls: {
+              $wid: {
+                o: {
+                  '.write': `auth != null && ${ACTIVE} && ${TABLE}.child('players').child(auth.uid).exists() && data.parent().child('k').val() === 'd' && data.parent().child('v').val() === 1 && data.parent().child('po').val() === 1 && (!newData.exists() || newData.val() === 1)`,
+                },
+              },
+            },
             tokens: {
               $tkid: {
                 '.write': `auth != null && ${ACTIVE} && ((${CREATE}) || (${EDIT}))`,

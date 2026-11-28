@@ -63,6 +63,13 @@
           "$sid": {
             ".read": "auth != null && (root.child('tables').child($tid).child('owner').val() === auth.uid || root.child('tables').child($tid).child('meta').child('activeScene').val() === $sid)",
             ".write": "auth != null && root.child('tables').child($tid).child('owner').val() === auth.uid",
+            "walls": {
+              "$wid": {
+                "o": {
+                  ".write": "auth != null && root.child('tables').child($tid).child('meta').child('activeScene').val() === $sid && root.child('tables').child($tid).child('players').child(auth.uid).exists() && data.parent().child('k').val() === 'd' && data.parent().child('v').val() === 1 && data.parent().child('po').val() === 1 && (!newData.exists() || newData.val() === 1)"
+                }
+              }
+            },
             "tokens": {
               "$tkid": {
                 ".write": "auth != null && root.child('tables').child($tid).child('meta').child('activeScene').val() === $sid && ((!data.exists() && newData.exists() && newData.child('ownerUid').val() === auth.uid && root.child('tables').child($tid).child('settings').child('perm').child('playersCreateTokens').val() === true) || (data.exists() && data.child('locked').val() !== true && (root.child('tables').child($tid).child('settings').child('perm').child('playersMoveAnyToken').val() === true || data.child('ownerUid').val() === auth.uid || (!data.child('ownerUid').exists() && newData.child('ownerUid').val() === auth.uid)) && (newData.exists() || root.child('tables').child($tid).child('settings').child('perm').child('playersDeleteAnyToken').val() === true || data.child('ownerUid').val() === auth.uid)))",

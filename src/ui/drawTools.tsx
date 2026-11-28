@@ -309,6 +309,7 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
   const selRuns = new Set(sel.map((w) => runOf.get(w.id) ?? w.id)).size;
   const ids = sel.map((w) => w.id);
   const doors = sel.filter((w) => w.k !== 'wall');
+  const selectedDoors = sel.filter(w => w.k === 'door');
   const openWord = doors.length && doors.every((w) => w.k === 'window') ? 'window' : doors.every((w) => w.k === 'door') ? 'door' : 'door or window';
   const canOne = sel.filter((w) => w.k !== 'door');
   const kinds = new Set(sel.map((w) => w.k));
@@ -361,6 +362,12 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
         if (drawing) ui.set({ wallVis: v });
         else void client.updateWalls(ids, { vis: v }, v ? 'Show wall to players' : 'Hide wall from players');
       }} label="Visible to players" />
+      {(drawing ? d.wallKind === 'door' : selectedDoors.length > 0) &&
+        <Toggle label="Players can open doors" checked={drawing ? d.wallPlayersCanOpen : selectedDoors.every(w => w.playersCanOpen)}
+          onChange={v => {
+            if (drawing) ui.set({ wallPlayersCanOpen: v });
+            else void client.updateWalls(selectedDoors.map(w => w.id), { playersCanOpen: v }, 'Change door access');
+          }} />}
     </section> : d.wallMode === 'erase' ? <div>
       <span class="field-label">Brush diameter</span>
       <div class="wall-height-presets">{[.5, 1, 2, 4].map(n => <button key={n} class={'chip' + (d.wallBrush === n ? ' on' : '')}

@@ -28,6 +28,7 @@ export interface Wall {
   open: boolean;
   /** drawn for the players too (the DM always sees every wall) */
   vis: boolean;
+  playersCanOpen?: boolean;
   /** one-way: stops only what is on this side of it (0: both sides) */
   one: Side;
   /** how tall it is in feet, measured from the ground it stands on (0: too tall for anything to pass over) */
@@ -61,6 +62,7 @@ export const wallVisDefault = (k: WallKind): boolean => k !== 'wall';
 
 /** Doors and windows are the kinds that open and close. */
 export const canOpen = (w: Pick<Wall, 'k'>): boolean => w.k !== 'wall';
+export const playerCanOpenDoor = (w: Wall): boolean => w.k === 'door' && w.vis && w.playersCanOpen === true;
 /** A wall (or a closed door) stops anyone seeing past it. A window never does, open or shut. */
 export const blocksSight = (w: Pick<Wall, 'k' | 'open'>): boolean => w.k === 'wall' || (w.k === 'door' && !w.open);
 /** Walls, shut windows and closed doors stop anyone walking through. */
@@ -73,12 +75,13 @@ const CODE_KIND: Record<string, WallKind> = { w: 'wall', d: 'door', n: 'window' 
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-export function wallToWire(w: Pick<Wall, 'a' | 'b' | 'k' | 'open' | 'vis'> & Partial<Pick<Wall, 'one' | 'h' | 'gap' | 'face'>>): Record<string, unknown> {
+export function wallToWire(w: Pick<Wall, 'a' | 'b' | 'k' | 'open' | 'vis'> & Partial<Pick<Wall, 'one' | 'h' | 'gap' | 'face' | 'playersCanOpen'>>): Record<string, unknown> {
   return {
     p: [w.a.x,w.a.y,w.b.x,w.b.y].map(n=>w.gap || w.face ? n : r1(n)).join(','),
     ...(w.gap ? {gap:1} : {}),
     ...(w.face ? {face:[w.face.low,w.face.one,w.face.terrainPxPerFt]} : {}),
     k: KIND_CODE[w.k],
+    ...(w.k === 'door' && w.playersCanOpen ? { po: 1 } : {}),
     ...(w.k !== 'wall' && w.open ? { o: 1 } : {}),
     ...(w.vis ? { v: 1 } : {}),
     ...(w.one ? { s: w.one } : {}),
@@ -97,7 +100,7 @@ export function normalizeWall(id: string, raw: any): Wall | null {
   const f=raw.face;
   const face = k==='wall' && h>0 && Array.isArray(f) && Number.isFinite(f[0]) && (f[1]===1 || f[1]===-1) && Number.isFinite(f[2]) && f[2]>0
     ? {a,b,low:f[0],top:f[0]+h,one:f[1] as 1|-1,terrainPxPerFt:f[2]} : undefined;
-  return { id, ...(face ? {face} : {}), ...(raw.gap === 1 ? {gap:true as const} : {}), a, b, k, open: k !== 'wall' && !!raw.o, vis: !!raw.v, one, h: Number.isFinite(h) && h > 0 ? (face ? h : Math.min(1000, Math.round(h))) : 0 };
+  return { id, ...(k === 'door' && raw.po === 1 ? { playersCanOpen: true } : {}), ...(face ? {face} : {}), ...(raw.gap === 1 ? {gap:true as const} : {}), a, b, k, open: k !== 'wall' && !!raw.o, vis: !!raw.v, one, h: Number.isFinite(h) && h > 0 ? (face ? h : Math.min(1000, Math.round(h))) : 0 };
 }
 
 /** The pieces of wall that block something, with what it takes to get past each. `topOf` says how high a wall's top is (feet above the map's base). */

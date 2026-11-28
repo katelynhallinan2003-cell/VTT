@@ -36,7 +36,7 @@ import { TokenView, isLightMark, type TokenCtx } from './TokenView';
 import { DrawLayer, paintShape, shapeOf } from './DrawLayer';
 import { TerrainLayer } from './TerrainLayer';
 import { WallLayer } from './WallLayer';
-import { WALL_NAME, boxSegments, chainSegments, circlePoints, distToSeg, endNear, freehandCorners, hatchTicks, moveSegs, rayHit, sideOf, sightSegs, snapWallPoint, visibilityPolygon, wallMid, wallNear, wallVisDefault, type Seg, type Wall } from '../core/walls';
+import { WALL_NAME, boxSegments, chainSegments, circlePoints, distToSeg, endNear, freehandCorners, hatchTicks, moveSegs, playerCanOpenDoor, rayHit, sideOf, sightSegs, snapWallPoint, visibilityPolygon, wallMid, wallNear, wallVisDefault, type Seg, type Wall } from '../core/walls';
 import { canvasTexture, fullSizePicture, loadTexture, releaseTexture, setTextureFailHandler, type LoadedTexture, gridlessKey, gridlessTexture, savedGridlessTexture, readGridSample } from './textures';
 import { diagnoseImage } from '../core/images';
 import { currentOverlay, overlaySettings, type GridOverlay } from '../core/gridOverlay';
@@ -1379,16 +1379,20 @@ export class Board {
     }, `${this.sightSceneKey()}:${this.wallPrevSeq}`, editing || u.showWalls);
   }
 
-  /** The door or window whose handle is under `p` (the DM clicks it to open or close it). */
+  /** Find the closest handle this viewer can operate. */
   private doorAt(p: Vec): Wall | null {
+    const scene = this.client.scene;
+    if (!scene) return null;
+    const playerView = !this.client.isDM || this.ui.data.dmPreview;
     const max = Math.max(this.client.grid.cell * 0.2, 9 / this.cam.zoom);
     let best: Wall | null = null, bd = max;
-    for (const w of this.client.wallGeometry().walls.values()) {
-      if (w.k === 'wall') continue;
+    for (const w of scene.walls.values()) {
+      if (w.gap || w.k === 'wall' || (playerView && !playerCanOpenDoor(w))) continue;
       const m = wallMid(w);
       const d = Math.hypot(m.x - p.x, m.y - p.y);
       if (d <= bd) { bd = d; best = w; }
     }
+    if (best && playerView && this.fogView?.mesh.visible && this.fogMask.coveredAt(p) && !this.brightVision?.contains(p)) return null;
     return best;
   }
 
@@ -1534,7 +1538,7 @@ export class Board {
   /** The new walls' settings: kind, whether the players see them, which side stops, how tall. */
   private newWall(a: Vec, b: Vec): Omit<Wall, 'id'> {
     const u = this.ui.data;
-    return { a, b, k: u.wallKind, open: false, vis: u.wallVis ?? wallVisDefault(u.wallKind), one: u.wallKind === 'door' ? 0 : u.wallOne, h: u.wallH };
+    return { a, b, k: u.wallKind, open: false, vis: u.wallVis ?? wallVisDefault(u.wallKind), playersCanOpen: u.wallKind === 'door' && u.wallPlayersCanOpen, one: u.wallKind === 'door' ? 0 : u.wallOne, h: u.wallH };
   }
 
   private commitWall(d: Extract<Drag, { kind: 'wall' }>) {
@@ -2739,10 +2743,10 @@ export class Board {
       this.startPress(w, e);
       return;
     }
-    // the DM opens and closes a door or window by clicking its handle (tokens on top of it win)
-    if (this.client.isDM && this.ui.data.showWalls && !e.shiftKey) {
+    // Tokens on top of a door handle take priority.
+    if (this.ui.data.showWalls && !e.shiftKey) {
       const door = this.doorAt(w);
-      if (door) { void this.client.toggleDoor(door.id); return; }
+      if (door) { void this.client.toggleDoor(door.id).catch((err: Error) => this.cb.onNotice(err.message, 'error')); return; }
     }
     // a click inside a selected drawing grabs it too, even when its fill is see-through
     const dh = this.hitDrawingAt(w, false) ?? this.hitSelectedDrawingInside(w);

@@ -371,6 +371,31 @@ describe('security rules: drawings and live plotting', () => {
   });
 });
 
+describe('player-operated doors', () => {
+  const db = makeDb();
+  const doors = {
+    allowed: { k: 'd', v: 1, po: 1 }, legacy: { k: 'd', v: 1 },
+    hidden: { k: 'd', po: 1 }, window: { k: 'n', v: 1, po: 1 },
+  };
+  for (const scene of Object.values(db.tables.T1.scenes)) Object.assign(scene, { walls: doors });
+  const path = `${T}/scenes/S1/walls`;
+  it('a joined player can open and close an enabled door on the active scene', () => {
+    const flag = `${path}/allowed/o`;
+    expect(can(db, p1, 'write', flag, 1)).toBe(true);
+    expect(can(applyWrite(db, flag.split('/'), 1), p1, 'write', flag, null)).toBe(true);
+    expect(can(db, p1, 'write', flag, {invalid:1})).toBe(false);
+    expect(can(db, null, 'write', flag, 1)).toBe(false);
+    expect(can(db, {uid:'visitor', token:{}}, 'write', flag, 1)).toBe(false);
+    expect(can(db, p1, 'write', `${T}/scenes/S2/walls/allowed/o`, 1)).toBe(false);
+  });
+  it('players cannot enable doors, replace them, open hidden doors or operate windows', () => {
+    for (const id of ['legacy','hidden','window','missing']) expect(can(db, p1, 'write', `${path}/${id}/o`, 1)).toBe(false);
+    expect(can(db, p1, 'write', `${path}/legacy/po`, 1)).toBe(false);
+    expect(can(db, p1, 'write', `${path}/allowed`, null)).toBe(false);
+    expect(can(db, p1, 'write', `${path}/allowed`, doors.allowed)).toBe(false);
+  });
+});
+
 describe('security rules: initiative and hit points', () => {
   const db: any = makeDb();
   db.tables.T1.dm.scenes.S1.init = { round: 1, entries: { a: { i: 12, o: 1, h: true } } };

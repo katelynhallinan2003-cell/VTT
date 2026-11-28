@@ -29,7 +29,7 @@ import { newAreaId } from '../core/terrain';
 import { terrainEdges, fillTerrainHoles, patchStroke, type HeightPatch, type TerrainEdge } from '../core/terrainEdges';
 import { zonesOf } from '../core/height';
 import { isLightMark } from '../core/light';
-import { carveWalls, joinAt, normalizeWall, splitPieces, wallToWire, type Seg, type Wall } from '../core/walls';
+import { carveWalls, joinAt, normalizeWall, playerCanOpenDoor, splitPieces, wallToWire, type Seg, type Wall } from '../core/walls';
 import { buildCampaign, newLibraryItems, planImport, type CampaignFile, type CampaignLibraryItem } from '../core/campaign';
 import { addLibraryItem, removeTokenFromLib, saveTokenToLib, watchTokenLib } from './account';
 import { History } from './history';
@@ -1161,7 +1161,7 @@ export class TableClient {
     return made.map((w) => w.id);
   }
 
-  async updateWalls(ids: string[], patch: Partial<Pick<Wall, 'a' | 'b' | 'k' | 'open' | 'vis' | 'one' | 'h'>>, label = 'Change wall'): Promise<void> {
+  async updateWalls(ids: string[], patch: Partial<Pick<Wall, 'a' | 'b' | 'k' | 'open' | 'vis' | 'one' | 'h' | 'playersCanOpen'>>, label = 'Change wall'): Promise<void> {
     if (!this.isDM || !this.viewSceneId) return;
     const before = ids.map((id) => this.wallGeometry().walls.get(id)).filter((w): w is Wall => !!w).map((w) => ({ ...w }));
     if (!before.length) return;
@@ -1235,6 +1235,11 @@ export class TableClient {
   async toggleDoor(id: string): Promise<void> {
     const w = this.wallGeometry().walls.get(id);
     if (!w || w.k === 'wall') return;
+    if (!this.isDM) {
+      if (!this.scene || !this.sceneIsActive || !playerCanOpenDoor(w)) return;
+      await this.backend.set(`${P.sceneWall(this.tableId, this.scene.id, id)}/o`, w.open ? null : 1);
+      return;
+    }
     await this.updateWalls([id], { open: !w.open }, `${w.open ? 'Close' : 'Open'} ${w.k}`);
   }
 

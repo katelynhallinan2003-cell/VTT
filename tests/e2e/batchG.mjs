@@ -21,6 +21,25 @@ await dm.getByRole('button', { name: 'Create scene' }).click();
 await dm.waitForFunction(() => window.__vtt?.board?.mapSprite);
 await sleep(300);
 
+async function checkAdvanced(dialog) {
+  const summary = dialog.locator('.token-advanced summary');
+  const bounds = async () => [await dialog.boundingBox(), await summary.boundingBox()];
+  const before = await bounds();
+  await summary.click();
+  check('Advanced exposes ring thickness', await dialog.getByText('Ring thickness', {exact:true}).isVisible());
+  check('opening Advanced keeps the window and button in place', JSON.stringify(before) === JSON.stringify(await bounds()));
+  await summary.click();
+  check('closing Advanced keeps the window and button in place', JSON.stringify(before) === JSON.stringify(await bounds()));
+}
+
+await dm.keyboard.press('t');
+const dialog = dm.locator('.modal');
+await dialog.getByRole('heading', {name:'Add token'}).waitFor();
+check('GM starts with Hostile selected', await dialog.getByRole('button',{name:'Hostile', pressed:true}).count() === 1);
+check('new GM tokens default to Nobody', await dialog.locator('select option:checked').allTextContents().then(labels => labels.includes('Nobody')));
+await checkAdvanced(dialog);
+await dialog.getByRole('button', {name:'Cancel'}).click();
+
 const tokenImg = await dm.evaluate(async () => {
   const c = document.createElement('canvas'); c.width = 400; c.height = 300;
   const x = c.getContext('2d'); x.fillStyle = '#c92a2a'; x.fillRect(0, 0, 400, 300); x.fillStyle = '#ffd43b'; x.beginPath(); x.arc(120, 150, 90, 0, 7); x.fill();
@@ -59,9 +78,7 @@ async function swipe(f0, f1, steps = 8) {
   await dm.mouse.move(a.x, a.y); await dm.mouse.down(); await dm.mouse.move(b.x, b.y, { steps }); await dm.mouse.up();
 }
 
-await dm.locator('.modal summary', {hasText:'Advanced'}).click();
-check('Advanced shows ring thickness', await dm.getByText('Ring thickness', {exact:true}).isVisible());
-await dm.locator('.modal summary', {hasText:'Advanced'}).click();
+await checkAdvanced(dialog);
 check('the editor has five tools', (await dm.locator('.modal .seg button').count()) >= 5);
 for (const t of ['Move', 'Paint', 'Erase paint', 'Erase image', 'Auto select']) check(`has a ${t} button`, (await modeBtn(t).count()) === 1);
 

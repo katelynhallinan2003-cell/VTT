@@ -144,9 +144,6 @@ export function TokenTag(props: { client: TableClient; ui: UiState; onEdit: (ids
           onClick={() => { setHpOpen(!hpOpen); setHeightOpen(false); setAuraOpen(false); }}>Group HP</button>
       )}
       <button class="btn small primary" disabled={!editable} title="Edit token (E)" onClick={() => props.onEdit(ids)}>Edit</button>
-      {!client.isDM && !multi && client.canDo('claim', t0) && (
-        <button class="btn small" onClick={() => void client.updateToken(t0.id, { ownerUid: client.uid })}>Take control</button>
-      )}
       {editable && !lights && client.isDM && (
         <button class="btn small" onClick={() => void saveTokensToLibrary(client, ids)}>Save to library</button>
       )}

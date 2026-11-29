@@ -346,7 +346,6 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
         if (toks.every((t) => !isLightMark(t))) for (const p of client.players.values()) menuItems.push({ label: `Give to ${p.name}`, onClick: () => void client.updateTokens(ids, { ownerUid: p.uid }) });
         if (toks.some((t) => t.ownerUid)) menuItems.push({ label: 'Unassign', onClick: () => void client.updateTokens(ids, { ownerUid: null, gmOnly:true }) });
       } else {
-        if (client.canDo('claim', menuToken)) menuItems.push({ label: 'Take control', onClick: () => void client.updateToken(menuToken.id, { ownerUid: client.uid }) });
         if (menuToken.ownerUid === client.uid) menuItems.push({ label: 'Release', danger: true, onClick: () => void client.releaseAssignedToken(scene!.id,menuToken).catch(e => toast(e.message,'error')) });
       }
       if (toks.every((t) => client.canDo('delete', t))) menuItems.push({ label: 'Delete', danger: true, onClick: () => { void client.removeTokens(ids); ui.select([]); } });

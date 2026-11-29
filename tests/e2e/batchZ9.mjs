@@ -74,9 +74,9 @@ await pl.getByRole('button', {name:'My tokens'}).click();
 await pl.getByText('You have no assigned tokens.').waitFor();
 await pl.getByRole('button', {name:'Make a new token'}).click();
 const form=pl.locator('.modal');
-check('player sees Ally and Player and starts purple', await form.getByRole('button',{name:'Ally',exact:true}).count()===1 &&
+check('player sees Ally and Player and starts with Player selected', await form.getByRole('button',{name:'Ally',exact:true}).count()===1 &&
   await form.getByRole('button',{name:'Player',exact:true}).count()===1 && await form.getByRole('button',{name:'Hostile',exact:true}).count()===0 &&
-  await form.getByLabel('Custom ring colour').inputValue()==='#78648f');
+  await form.getByRole('button',{name:'Player',pressed:true,exact:true}).count()===1);
 await pl.evaluate(async () => {
   const canvas=document.createElement('canvas'); canvas.width=40; canvas.height=20;
   canvas.getContext('2d').fillRect(0,0,40,20);

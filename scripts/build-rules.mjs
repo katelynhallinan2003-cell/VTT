@@ -20,10 +20,11 @@ const readAllWriteOwner = { '.read': 'auth != null', '.write': `auth != null && 
 
 // A player may create a token that names themselves as owner.
 const CREATE = `newData.child('gmOnly').val() !== true && !data.exists() && newData.exists() && newData.child('ownerUid').val() === auth.uid && ${perm('playersCreateTokens')}`;
-// ...or change / delete a token that is unlocked and either theirs, unclaimed (claiming it), or movable-by-anyone.
-const MAY_TOUCH = `(${perm('playersMoveAnyToken')} || data.child('ownerUid').val() === auth.uid || (!data.child('ownerUid').exists() && newData.child('ownerUid').val() === auth.uid))`;
+// Only assigned tokens participate in shared player editing.
+const MAY_TOUCH = `(data.child('ownerUid').exists() && (data.child('ownerUid').val() === auth.uid || ${perm('playersMoveAnyToken')}))`;
+const SAME_OWNER = `(!newData.exists() || newData.child('ownerUid').val() === data.child('ownerUid').val())`;
 const MAY_DELETE = `(newData.exists() || ${perm('playersDeleteAnyToken')} || data.child('ownerUid').val() === auth.uid)`;
-const EDIT = `data.child('gmOnly').val() !== true && newData.child('gmOnly').val() !== true && data.exists() && data.child('locked').val() !== true && ${MAY_TOUCH} && ${MAY_DELETE}`;
+const EDIT = `data.child('gmOnly').val() !== true && newData.child('gmOnly').val() !== true && data.exists() && data.child('locked').val() !== true && ${SAME_OWNER} && ${MAY_TOUCH} && ${MAY_DELETE}`;
 
 const rules = {
   rules: {
@@ -114,8 +115,8 @@ const rules = {
                 },
                 ownerUid: {
                   '.write': "auth != null && data.val() === auth.uid && !newData.exists()",
-                  // nobody can reassign a claimed token to themselves (the DM can reassign anything)
-                  '.validate': `${OWNER} || newData.val() === data.val() || (!data.exists() && newData.val() === auth.uid)`,
+                  // Players can name themselves when creating their own token.
+                  '.validate': `${OWNER} || newData.val() === data.val() || (!data.parent().exists() && newData.val() === auth.uid)`,
                 },
               },
             },

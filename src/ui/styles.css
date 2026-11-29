@@ -776,3 +776,24 @@ textarea:not(.text-editor):focus { border-color: var(--accent); }
 .assigned-row { flex-wrap:wrap; }
 
 .spawn-prompt { position:absolute; top:70px; left:50%; transform:translateX(-50%); z-index:41; max-width:min(650px,90%); width:max-content; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text); display:flex; align-items:center; gap:10px; box-shadow:0 3px 14px #0004; }
+
+/* Keep the token controls' space when folded so the centered dialog and
+   its disclosure stay under the pointer. Hidden controls cannot take focus. */
+.token-advanced::details-content {
+  content-visibility: visible;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: start;
+  padding-top: 6px;
+}
+.token-advanced select { width: 100%; }
+.token-advanced .slider-row input[type=range] { min-width: 32px; }
+.token-advanced .slider-row .num { width: 50px; }
+.token-advanced:not([open])::details-content { visibility: hidden; }
+.token-assignment { margin-top: 14px; }
+.modal-body:has(.token-advanced), .flyout:has(details), .drawtag:has(.spell-advanced) { scrollbar-gutter: stable; }
+.drawtag .spell-advanced { display: flex; flex-direction: column-reverse; }
+@media (max-width: 660px) {
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+}

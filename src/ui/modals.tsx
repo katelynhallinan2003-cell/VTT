@@ -5,7 +5,7 @@ import { BLANK_BG, BLANK_COLS, BLANK_ROWS, MAX_BLANK_SQUARES, clampSquares } fro
 import type { Board } from '../board/Board';
 import { testImgbb } from '../core/imgbb';
 import { snapTokenCenter } from '../core/geometry';
-import { DEFAULT_GRID, PLAYER_TOKEN_PURPLE, PLAYER_COLORS, TOKEN_SIZES } from '../core/model';
+import { DEFAULT_GRID, TOKEN_RING, PLAYER_COLORS, TOKEN_SIZES } from '../core/model';
 import { PERM_LABELS, PRESETS, detectPreset } from '../core/permissions';
 import { makeSampleMap } from '../core/sample';
 import { addLibraryItem, watchLibrary } from '../state/account';
@@ -54,7 +54,7 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
   const [name, setName] = useState(props.initialFile ? props.initialFile.name.replace(/\.\w+$/, '') : '');
   const [size, setSize] = useState(1);
   const [shape, setShape] = useState<TokenShape>('circle');
-  const [ring, setRing] = useState(client.isDM ? client.me?.color ?? '#e8e8ee' : PLAYER_TOKEN_PURPLE);
+  const [ring, setRing] = useState<string>(client.isDM ? TOKEN_RING.Hostile : TOKEN_RING.Player);
   const [hidden, setHidden] = useState(false);
   const [owner, setOwner] = useState<string>('');
   const [saveLib, setSaveLib] = useState(true);
@@ -130,8 +130,8 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
       if (client.viewSceneId !== openedScene.current) throw new Error('The map changed. Open Add token on the current map.');
       const token = {
         name, img, size, shape, ring, ringW, ...fr, imgBg, hidden: client.isDM && hidden,
-        ownerUid: client.isDM ? (owner === '__nobody' ? null : owner || null) : client.uid,
-        gmOnly: client.isDM && owner === '__nobody' || undefined,
+        ownerUid: client.isDM ? (owner || null) : client.uid,
+        gmOnly: client.isDM && !owner || undefined,
       };
       if (!client.isDM) { props.onPlace(token); return; }
       const id = await client.addToken({...token,...p});
@@ -154,6 +154,18 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
               {tools ? 'Hide' : 'Picture tools…'}
             </button>
           </div>
+          {client.isDM && (
+            <div class="stack token-assignment">
+              <Toggle checked={hidden} onChange={setHidden} label="Start hidden from players" />
+              {file && client.backend.kind !== 'mock' && <Toggle checked={saveLib} onChange={setSaveLib} label="Save this picture to my library" />}
+              <Field label="Assign to player">
+                <select value={owner} onChange={(e) => setOwner((e.target as HTMLSelectElement).value)}>
+                  <option value="">Nobody</option>
+                  {[...client.players.values()].map((p) => <option value={p.uid}>{p.name}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
         </div>
         <div>
           <Field label="Name"><input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Goblin 1" autoFocus /></Field>
@@ -183,7 +195,7 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
             </Field>
           </div>
           <RingPicker dm={client.isDM} value={ring} onChange={setRing} />
-          <details><summary>Advanced</summary>
+          <details class="token-advanced"><summary>Advanced</summary>
             <Field label="Shape">
               <select value={shape} onChange={(e) => setShape((e.target as HTMLSelectElement).value as TokenShape)}>
                 <option value="circle">Circle</option><option value="square">Square</option><option value="none">No frame (transparent art)</option>
@@ -193,19 +205,6 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
           </details>
         </div>
       </div>
-      {client.isDM && (
-        <div class="stack">
-          <Toggle checked={hidden} onChange={setHidden} label="Start hidden from players" />
-          {file && client.backend.kind !== 'mock' && <Toggle checked={saveLib} onChange={setSaveLib} label="Save this picture to my library" />}
-          <Field label="Assign to player">
-            <select value={owner} onChange={(e) => setOwner((e.target as HTMLSelectElement).value)}>
-              <option value="">Unclaimed</option>
-              <option value="__nobody">Nobody</option>
-              {[...client.players.values()].map((p) => <option value={p.uid}>{p.name}</option>)}
-            </select>
-          </Field>
-        </div>
-      )}
     </Modal>
   );
 }
@@ -925,7 +924,7 @@ export function PlayersPanel(props: { client: TableClient; ui: UiState }) {
           {p.dm && <span class="badge">DM</span>}
           <span class={`badge ${p.online ? 'live' : ''}`}>{p.online ? 'online' : 'offline'}</span>
           {client.isDM && p.uid !== client.uid && (
-            <button class="btn small danger" title="Remove from the list. Their tokens become unclaimed."
+            <button class="btn small danger" title="Remove from the list. The GM controls their tokens on this map."
               onClick={() => { if (!p.online || confirm(`${p.name} is online right now. Remove them anyway? They can rejoin from the link.`)) void client.removePlayer(p.uid); }}>
               Remove
             </button>

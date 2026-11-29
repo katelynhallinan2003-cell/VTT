@@ -1,5 +1,4 @@
 import type { Permissions, PermPreset, Role, Token } from '../types';
-import { isLightMark } from './light';
 
 export const PRESETS: Record<'trusting' | 'standard' | 'strict', Permissions> = {
   // Everyone at the table is a friend: players can do nearly everything.
@@ -52,7 +51,7 @@ export function detectPreset(perm: Permissions): PermPreset {
   return 'custom';
 }
 
-export type Action = 'move' | 'edit' | 'delete' | 'create' | 'claim' | 'ping' | 'draw' | 'template' | 'measure';
+export type Action = 'move' | 'edit' | 'delete' | 'create' | 'ping' | 'draw' | 'template' | 'measure';
 
 export interface PermCtx {
   role: Role;
@@ -64,7 +63,7 @@ export interface PermCtx {
 
 /**
  * Single source of truth for "may this user do X". The UI uses it to enable/disable things;
- * database.rules.json mirrors the token move / create / delete / claim rules.
+ * database.rules.json mirrors the token move / create / delete rules.
  */
 export function can(ctx: PermCtx, action: Action, token?: Token): boolean {
   if (ctx.role === 'dm') return true;
@@ -76,12 +75,10 @@ export function can(ctx: PermCtx, action: Action, token?: Token): boolean {
     case 'template': return ctx.perm.playersTemplates || ctx.perm.playersDraw;
     case 'measure': return ctx.perm.playersMeasure;
     case 'create': return ctx.perm.playersCreateTokens;
-    // a torch or other light-only mark is a prop, never a character a player can take
-    case 'claim': return !!token && !token.gmOnly && token.ownerUid === null && !token.locked && !token.hidden && !isLightMark(token);
     case 'move':
     case 'edit':
-      return !!token && !token.gmOnly && !token.locked && !token.hidden && (own || ctx.perm.playersMoveAnyToken);
+      return !!token?.ownerUid && !token.gmOnly && !token.locked && !token.hidden && (own || ctx.perm.playersMoveAnyToken);
     case 'delete':
-      return !!token && !token.gmOnly && !token.locked && !token.hidden && (own || ctx.perm.playersDeleteAnyToken);
+      return !!token?.ownerUid && !token.gmOnly && !token.locked && !token.hidden && (own || ctx.perm.playersDeleteAnyToken);
   }
 }

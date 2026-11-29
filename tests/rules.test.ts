@@ -285,7 +285,7 @@ describe('security rules: tokens with permissive settings', () => {
   });
   it('trusting: players move any unlocked token but never a locked one', () => {
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/theirs/x`, 50)).toBe(true);
-    expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/y`, 50)).toBe(true);
+    expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/y`, 50)).toBe(false);
     expect(can(db, p2, 'write', `${T}/scenes/S1/tokens/locked/x`, 50)).toBe(false);
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/locked/x`, 50)).toBe(false);
   });
@@ -298,6 +298,7 @@ describe('security rules: tokens with permissive settings', () => {
   });
   it('players cannot steal a token someone else controls', () => {
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/theirs/ownerUid`, 'p1')).toBe(false);
+    expect(can(db, p1, 'write', T + '/scenes/S1/tokens/theirs/ownerUid', null)).toBe(false);
   });
   it('players cannot touch the DM-only subtree or other scenes', () => {
     expect(can(db, p1, 'write', `${T}/dm/scenes/S1/tokens/secret/x`, 1)).toBe(false);
@@ -320,9 +321,10 @@ describe('security rules: tokens with the standard preset', () => {
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/theirs/x`, 9)).toBe(false);
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/x`, 9)).toBe(false);
   });
-  it('players can claim an unclaimed token for themselves', () => {
-    expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/ownerUid`, 'p1')).toBe(true);
+  it('only the GM can assign a legacy ownerless token', () => {
+    expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/ownerUid`, 'p1')).toBe(false);
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/ownerUid`, 'p2')).toBe(false);
+    expect(can(db, dm, 'write', T + '/scenes/S1/tokens/free/ownerUid', 'p1')).toBe(true);
   });
   it('delete is limited to own tokens', () => {
     expect(can(db, p2, 'write', `${T}/scenes/S1/tokens/theirs`, null)).toBe(true);

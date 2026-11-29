@@ -31,7 +31,7 @@ export const TOKEN_SIZES: { label: string; size: number }[] = [
 export const DEFAULT_BG = '#ffffff';
 /** earlier versions defaulted to these; treat them as "not chosen" so every table gets the white drawing surface */
 const OLD_DEFAULT_BGS = new Set(['#1b1d23', '#eceae4']);
-export const PLAYER_TOKEN_PURPLE = '#78648f';
+export const TOKEN_RING = { Ally: '#50738c', NPC: '#77797c', Player: '#28272c', Hostile: '#9b5656' } as const;
 export const DM_COLOR = '#ffe119';
 
 export const PLAYER_COLORS = [
@@ -144,6 +144,7 @@ export function normalizeSceneMeta(raw: any): SceneMeta {
 
 export function normalizeToken(id: string, raw: any, hidden: boolean): Token {
   const t = raw ?? {};
+  const ownerUid = typeof t.ownerUid === 'string' && t.ownerUid ? t.ownerUid : null;
   const tok: Token = {
     id,
     name: str(t.name, ''),
@@ -172,8 +173,8 @@ export function normalizeToken(id: string, raw: any, hidden: boolean): Token {
     elev: Math.min(5000, Math.max(-1000, Math.round(num(t.elev, 0)))),
     initBonus: Math.min(99, Math.max(-99, Math.round(num(t.initBonus, 0)))),
     fx: normalizeFx(t.fx),
-    ownerUid: typeof t.ownerUid === 'string' ? t.ownerUid : null,
-    gmOnly: t.gmOnly === true || undefined,
+    ownerUid,
+    gmOnly: !ownerUid || t.gmOnly === true || undefined,
     cid: typeof t.cid === 'string' && t.cid ? t.cid.slice(0, 40) : null,
     hidden,
     locked: bool(t.locked, false),

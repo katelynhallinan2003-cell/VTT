@@ -354,3 +354,6 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#230 Ring presets and advanced token appearance** (completed 2026-11-29). Role-specific ring colours, a Hide button and advanced shape controls shipped.
 - [x] **#231 Choose a token placement on shared ground or ask the GM** (completed 2026-11-29). Players click shared revealed ground or wait for the GM to choose a spot.
 - [x] **#232 Summon players without placing tokens** (added 2026-11-29, completed 2026-11-29). Each player enters with their existing tokens on that map or gets the picker. Verified both outcomes in one summon.
+- [x] **#233 Role-based ring defaults** (added 2026-11-29, completed 2026-11-29). New GM tokens start Hostile and player tokens start Player.
+- [x] **#234 Stable Advanced controls** (added 2026-11-29, completed 2026-11-29). Add token, Edit token and the bottom spell inspector keep Advanced in place.
+- [x] **#235 GM assignment for ownerless tokens** (added 2026-11-29, completed 2026-11-29). The GM controls legacy and new ownerless tokens until assigned.

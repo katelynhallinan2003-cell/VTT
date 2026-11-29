@@ -86,7 +86,7 @@ export function CampaignFileSection(props: { client: TableClient }) {
             ) : 'No scenes.'}
             {d.handouts ? ` ${d.handouts} handout${d.handouts === 1 ? '' : 's'}.` : ''}
           </div>
-          <p class="muted">Adds scenes alongside yours. Imported tokens are unclaimed and handouts start hidden.</p>
+          <p class="muted">Adds scenes alongside yours. The GM controls imported tokens and handouts start hidden.</p>
           {(d.maps || d.tokens) ? (
             <Toggle checked={useLibrary} label={`Add its library to mine (${d.maps} map${d.maps === 1 ? '' : 's'}, ${d.tokens} token${d.tokens === 1 ? '' : 's'})`} hint="Pictures you already have are skipped." onChange={setUseLibrary} />
           ) : null}

@@ -107,7 +107,7 @@ describe('TableClient over the mock backend', () => {
 
   it('syncs tokens both ways', async () => {
     const { dm, pl } = await setup();
-    const id = await dm.addToken({ x: 35, y: 35, name: 'Goblin', size: 1 });
+    const id = await dm.addToken({ x: 35, y: 35, name: 'Goblin', size: 1, ownerUid: 'p1' });
     await waitFor(() => !!pl.scene?.tokens.get(id), 'token on player');
     await pl.moveTokens([{ id, x: 105.04, y: 35 }]);
     await waitFor(() => dm.scene?.tokens.get(id)?.x === 105, 'moved token on DM');
@@ -137,25 +137,28 @@ describe('TableClient over the mock backend', () => {
     const { dm, pl } = await setup();
     const id = await pl.addToken({ x: 0, y: 0, name: 'Mine', ownerUid: 'someone-else', hidden: true });
     await waitFor(() => !!dm.scene?.tokens.get(id), 'player token on DM');
+    expect(dm.scene!.tokens.get(id)!.ring).toBe('#28272c');
     expect(dm.scene!.tokens.get(id)!.ownerUid).toBe('p1');
     expect(dm.scene!.tokens.get(id)!.hidden).toBe(false);
   });
 
-  it('claims and releases tokens', async () => {
+  it('requires a GM assignment before a player can control and release a token', async () => {
     const { dm, pl } = await setup();
     const id = await dm.addToken({ x: 0, y: 0, name: 'Fighter' });
     await waitFor(() => !!pl.scene?.tokens.get(id), 'token');
-    expect(pl.canDo('claim', pl.scene!.tokens.get(id))).toBe(true);
+    expect(pl.scene!.tokens.get(id)!.ring).toBe('#9b5656');
     await pl.updateToken(id, { ownerUid: 'p1' });
-    await waitFor(() => dm.scene?.tokens.get(id)?.ownerUid === 'p1', 'claim');
+    expect(pl.myTokens()).toHaveLength(0);
+    await dm.updateToken(id, { ownerUid: 'p1' });
+    await waitFor(() => pl.scene?.tokens.get(id)?.ownerUid === 'p1', 'assignment on player');
     expect(pl.myTokens().map((t) => t.id)).toEqual([id]);
-    await pl.updateToken(id, { ownerUid: null });
+    await pl.releaseAssignedToken(pl.viewSceneId!, pl.scene!.tokens.get(id)!);
     await waitFor(() => dm.scene?.tokens.get(id)?.ownerUid === null, 'release');
   });
 
   it('applies the permission toggles through canDo', async () => {
     const { dm, pl } = await setup();
-    const id = await dm.addToken({ x: 0, y: 0, name: 'Boss' });
+    const id = await dm.addToken({ x: 0, y: 0, name: 'Boss', ownerUid: 'other' });
     await waitFor(() => !!pl.scene?.tokens.get(id), 'token');
     const tok = () => pl.scene!.tokens.get(id)!;
     expect(pl.canDo('move', tok())).toBe(true);
@@ -507,7 +510,7 @@ describe('TableClient over the mock backend', () => {
 
   it('reveals ground as sighted tokens move, and only when told to', async () => {
     const { dm, sid } = await setup();
-    const id = await dm.addToken({ x: 350, y: 350, name: 'Scout', size: 1, sight: 30 }, { record: false });
+    const id = await dm.addToken({ x: 350, y: 350, name: 'Scout', size: 1, ownerUid: 'p1', sight: 30 }, { record: false });
     await waitFor(() => !!dm.scene?.tokens.get(id), 'token');
     await dm.resetFog('hidden');
     await waitFor(() => dm.scene?.meta?.fog.enabled === true, 'fog on');

@@ -169,7 +169,7 @@ export interface Token {
   /** conditions and other effects on it: poisoned, blessed, a custom one... Everyone who can see the token sees them. */
   fx: Effect[];
   ownerUid: string | null;
-  /** Explicit Nobody; an ordinary unclaimed token can still be adopted. */
+  /** Nobody assigns control to the GM alone, including older tokens without an owner. */
   gmOnly?: boolean;
   /** which saved character this is (a player's token library entry), so it is known to be the same character in every scene; null for ordinary tokens */
   cid: string | null;

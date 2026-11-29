@@ -200,8 +200,8 @@ export function TokenEditorModal(props: { client: TableClient; ids: string[]; /*
     );
   }
 
-  const controller = (t: Token) => t.gmOnly ? '__nobody' : t.ownerUid ?? '';
-  const ownerVal = 'ownerUid' in draft ? (draft.gmOnly ? '__nobody' : draft.ownerUid ?? '')
+  const controller = (t: Token) => t.gmOnly ? '__nobody' : t.ownerUid ?? '__nobody';
+  const ownerVal = 'ownerUid' in draft ? (draft.gmOnly ? '__nobody' : draft.ownerUid ?? '__nobody')
     : tokens.every(t => controller(t) === controller(t0)) ? controller(t0) : '__mixed';
 
   return (
@@ -259,7 +259,7 @@ export function TokenEditorModal(props: { client: TableClient; ids: string[]; /*
             </Field>
           </div>
           <RingPicker value={ring} dm={client.isDM} disabled={!editable} onChange={ring => set({ring})} />
-          <details><summary>Advanced</summary>
+          <details class="token-advanced"><summary>Advanced</summary>
               <div class="row">
                 <Field label="Shape">
                   <select disabled={!editable} value={val('shape') ?? ''} onChange={(e) => set({ shape: (e.target as HTMLSelectElement).value as TokenShape })}>
@@ -276,7 +276,6 @@ export function TokenEditorModal(props: { client: TableClient; ids: string[]; /*
               <select value={ownerVal} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v !== '__mixed') set({ ownerUid: v === '__nobody' ? null : v || null, gmOnly:v === '__nobody' }); }}>
                 {ownerVal === '__mixed' && <option value="__mixed">Mixed</option>}
                 <option value="__nobody">Nobody</option>
-                <option value="">Unclaimed</option>
                 {players.map((p) => <option value={p.uid}>{p.name}{p.dm ? ' (DM)' : ''}</option>)}
               </select>
             </Field>

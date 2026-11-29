@@ -63,8 +63,8 @@ if (!(await pl.getByText('Your tokens').count())) await pl.getByRole('button', {
 await pl.getByText('Your tokens').waitFor();
 const offered = await pl.locator('.modal .assigned-row').allInnerTexts();
 check('unassigned guards and lights are absent from Your tokens', offered.length === 0, JSON.stringify(offered));
-check('the player cannot claim the torch', (await pl.evaluate((id) => window.__vtt.client.canDo('claim', window.__vtt.client.scene.tokens.get(id)), torch)) === false);
-check('but can claim the guard', (await pl.evaluate((id) => window.__vtt.client.canDo('claim', window.__vtt.client.scene.tokens.get(id)), guard)) === true);
+check('the player cannot edit the torch', (await pl.evaluate((id) => window.__vtt.client.canDo('edit', window.__vtt.client.scene.tokens.get(id)), torch)) === false);
+check('the ownerless guard also stays GM-controlled', (await pl.evaluate((id) => window.__vtt.client.canDo('edit', window.__vtt.client.scene.tokens.get(id)), guard)) === false);
 await pl.keyboard.press('Escape');
 await pl.evaluate((id) => window.__vtt.ui.select([id]), torch);
 await sleep(300);

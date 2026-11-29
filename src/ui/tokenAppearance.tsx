@@ -1,11 +1,8 @@
 import { useState } from 'preact/hooks';
 
-const presets = [
-  { name: 'Ally', color: '#50738c' },
-  { name: 'NPC', color: '#77797c' },
-  { name: 'Player', color: '#28272c' },
-  { name: 'Hostile', color: '#9b5656' },
-];
+import { TOKEN_RING } from '../core/model';
+
+const presets = Object.entries(TOKEN_RING).map(([name, color]) => ({ name, color }));
 
 export function RingPicker({ value, dm, disabled, onChange }: { value: string; dm: boolean; disabled?: boolean; onChange: (color: string) => void }) {
   const choices = presets.filter(p => dm || p.name === 'Ally' || p.name === 'Player');

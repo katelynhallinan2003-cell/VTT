@@ -5,7 +5,7 @@ import type { Backend, Unsub } from '../backend/types';
 import { SERVER_TS } from '../backend/types';
 import {
   drawingToWire, handoutToWire, initPubToWire, initToWire, normalizeDrawing, normalizeFogOp, normalizeHandout, normalizeInit, normalizeInitPub, normalizeLive, normalizeMeta, tokenCoordinate,
-  normalizeLibraryItem, normalizePlayer, normalizeSceneMeta, normalizeSettings, normalizeToken, stripUndefined, tokenToWire, viaToWire, MAX_ROUTE_CORNERS, PLAYER_TOKEN_PURPLE, DEFAULT_GRID, DEFAULT_BG, DM_COLOR, MAX_EXTRA_MAPS, mapsToWire,
+  normalizeLibraryItem, normalizePlayer, normalizeSceneMeta, normalizeSettings, normalizeToken, stripUndefined, tokenToWire, viaToWire, MAX_ROUTE_CORNERS, TOKEN_RING, DEFAULT_GRID, DEFAULT_BG, DM_COLOR, MAX_EXTRA_MAPS, mapsToWire,
 } from '../core/model';
 import { gridAtPoint, mapCell, ownGrids, type MapGrid } from '../core/mapgrids';
 import { BLANK_BG, BLANK_COLS, BLANK_MAP, BLANK_ROWS, blankSpot, clampSquares, isBlankMap, isBlankPage } from '../core/blankgrid';
@@ -842,9 +842,8 @@ export class TableClient {
     const id = this.backend.newKey();
     const z = Math.max(0, ...[...(this.scene?.tokens.values() ?? [])].map((t) => t.z)) + 1;
     const hidden = this.isDM && !!partial.hidden;
-    const token = normalizeToken(id, { ...partial, z }, hidden);
+    const token = normalizeToken(id, { ring: this.isDM ? TOKEN_RING.Hostile : TOKEN_RING.Player, ...partial, z }, hidden);
     if (!this.isDM) { token.gmOnly = undefined; token.ownerUid = this.uid; token.hp = token.maxHp = null; token.tempHp = 0; } // players may only create tokens they own, and never set hit points
-    if (!this.isDM && !partial.ring) token.ring = PLAYER_TOKEN_PURPLE;
     if (token.ownerUid && !token.cid) token.cid = id;
     Object.assign(token, publicHp(token.hpShow, token.hp, token.maxHp));
     const updates: Record<string, any> = { [this.tokenPath(token)]: tokenToWire(token) };
@@ -871,7 +870,7 @@ export class TableClient {
     const made: Token[] = [];
     for (const p of partials) {
       const id = this.backend.newKey();
-      const token = normalizeToken(id, { ...p, z: ++z }, this.isDM && !!p.hidden);
+      const token = normalizeToken(id, { ring: this.isDM ? TOKEN_RING.Hostile : TOKEN_RING.Player, ...p, z: ++z }, this.isDM && !!p.hidden);
       if (!this.isDM) { token.ownerUid=this.uid; token.gmOnly=undefined; token.hp=token.maxHp=null; token.tempHp=0; }
       Object.assign(token, publicHp(token.hpShow, token.hp, token.maxHp));
       if (token.ownerUid) {
@@ -917,9 +916,8 @@ export class TableClient {
   async updateToken(id: string, patch: Partial<Omit<Token, 'id'>>): Promise<void> {
     const cur = this.scene?.tokens.get(id);
     if (!cur || !this.viewSceneId) return;
-    if (!this.isDM && (cur.gmOnly || 'gmOnly' in patch)) return;
-    // Reassignment through a menu or a restored edit releases the explicit Nobody state.
-    if (this.isDM && 'ownerUid' in patch && cur.gmOnly && !('gmOnly' in patch)) patch = {...patch, gmOnly:false};
+    if (!this.isDM && (cur.gmOnly || 'gmOnly' in patch || 'ownerUid' in patch)) return;
+    if (this.isDM && 'ownerUid' in patch) patch = { ...patch, gmOnly: !patch.ownerUid };
     if (patch.ownerUid && !cur.cid && !patch.cid) patch = {...patch, cid:id};
     const nextAll: Token = { ...cur, ...patch, id: cur.id };
     const hideChange = patch.hidden !== undefined && patch.hidden !== cur.hidden;
@@ -2259,7 +2257,7 @@ export class TableClient {
     await this.backend.set(path, { name, color, online: true, joinedAt: existing?.joinedAt ?? SERVER_TS, ...(keep && keep !== this.uid ? { rid: keep } : {}) });
     this.backend.onDisconnectSet(`${path}/online`, false);
   }
-  /** DM: remove someone from the table list (their tokens become unclaimed). */
+  /** DM: remove someone from the table list (their tokens on this map return to GM control). */
   async removePlayer(uid: string): Promise<void> {
     if (!this.isDM || uid === this.uid) return;
     const updates: Record<string, any> = { [P.player(this.tableId, uid)]: null };

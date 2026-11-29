@@ -148,6 +148,11 @@ try {
   await dm.mouse.dblclick(790,365);
   await dm.waitForFunction(id=>window.__vtt.ui.data.tplMode==='select' && window.__vtt.ui.data.drawSel.has(id),seeds.spell);
   assert.equal(await dm.evaluate(()=>window.__vtt.client.scene.fogOps.size),fogOps);
+  const advanced = dm.locator('.drawtag .spell-advanced summary');
+  const closed = await advanced.boundingBox();
+  await advanced.click();
+  assert.deepEqual(await advanced.boundingBox(),closed, 'the bottom spell inspector keeps Advanced under the pointer');
+  await advanced.click();
   await dm.keyboard.press('Control+c');
   await dm.mouse.move(610,220);
   await dm.keyboard.press('Control+v');
@@ -225,7 +230,7 @@ try {
   await pl.waitForFunction(id => !window.__vtt.ui.data.selection.has(id), id);
   assert.deepEqual(await pl.evaluate(id=>{
     const c=window.__vtt.client,t=c.scene.tokens.get(id);
-    return [t.ownerUid,c.canDo('claim',t),c.canDo('move',t),c.canDo('edit',t),c.sharesSight(t)];
+    return [t.ownerUid,c.canDo('delete',t),c.canDo('move',t),c.canDo('edit',t),c.sharesSight(t)];
   },id),[null,false,false,false,false]);
   await dm.keyboard.press('Control+z');
   await pl.waitForFunction(id=>{

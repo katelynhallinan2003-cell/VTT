@@ -39,6 +39,7 @@ import { PictureRecovery } from './pictureRecovery';
 export interface SceneState {
   id: string;
   loaded: boolean;
+  tokensReady: boolean;
   meta: SceneMeta | null;
   tokens: Map<string, Token>;
   tokensRev: number;
@@ -88,6 +89,8 @@ export class TableClient {
   readonly pictures = new PictureRecovery(this, () => this.bump());
   meta: TableMeta | null = null;
   metaLoaded = false;
+  settingsReady = false;
+  playersReady = false;
   settings: TableSettings = { perm: { ...PRESETS.trusting }, preset: 'trusting' };
   players = new Map<string, Player>();
   sceneIndex: SceneIndexEntry[] = [];
@@ -209,6 +212,8 @@ export class TableClient {
   // ---------------------------------------------------------------- lifecycle
   start() {
     if (this.started) return;
+    this.settingsReady = false;
+    this.playersReady = false;
     this.started = true;
     const b = this.backend;
     const tid = this.tableId;
@@ -226,11 +231,13 @@ export class TableClient {
 
     this.unsubs.push(b.listen(P.settings(tid), (v) => {
       this.settings = normalizeSettings(v, PRESETS);
+      this.settingsReady = true;
       this.bump();
     }, this.fail('settings')));
 
     this.unsubs.push(() => { this.libUnsub?.(); this.libUnsub = null; clearTimeout(this.mergeTimer); });
     this.unsubs.push(b.listenChildren(P.players(tid), {
+      ready: () => { this.playersReady = true; this.bump(); },
       added: (k, v) => { this.pictures.receive(k, v?.pictureRequests); this.players.set(k, normalizePlayer(k, v)); this.playersChanged(k); this.bump(); },
       changed: (k, v) => { this.pictures.receive(k, v?.pictureRequests); this.players.set(k, normalizePlayer(k, v)); this.playersChanged(k); this.bump(); },
       removed: (k) => { this.players.delete(k); this.bump(); },
@@ -456,7 +463,7 @@ export class TableClient {
     if (!sid) { this.scene = null; this.bump(); return; }
 
     const s: SceneState = {
-      id: sid, loaded: false, meta: null, tokens: new Map(), tokensRev: 0,
+      id: sid, loaded: false, tokensReady: false, meta: null, tokens: new Map(), tokensRev: 0,
       fogOps: new Map(), fogRev: 0, walls: new Map(), wallRev: 0, draws: new Map(), drawRev: 0, live: new Map(), liveRev: 0,
       init: emptyInit(), initPub: null, initRev: 0, hpDm: new Map(), metaRev: 0,
     };
@@ -506,7 +513,12 @@ export class TableClient {
         if (here) { s.tokens.delete(k); s.tokensRev++; this.tokensChanged(); this.bump(); }
       },
     });
-    this.sceneUnsubs.push(b.listenChildren(P.sceneTokens(tid, sid), tokenHandlers(false), sceneFail('tokens')));
+    this.sceneUnsubs.push(b.listenChildren(P.sceneTokens(tid, sid), {
+      ...tokenHandlers(false),
+      ready: () => {
+        if (live()) { s.tokensReady = true; this.bump(); }
+      },
+    }, sceneFail('tokens')));
     if (this.role === 'dm') {
       this.sceneUnsubs.push(b.listenChildren(P.dmSceneTokens(tid, sid), tokenHandlers(true), sceneFail('hidden tokens')));
       const hpSet = (k: string, v: any) => {

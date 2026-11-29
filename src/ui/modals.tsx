@@ -686,13 +686,13 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
             <input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)}
               onBlur={() => { if (name.trim() && name !== client.meta?.name) void client.setTableName(name.trim()); }} />
           </Field>
-          <Field label="Player link" hint="Send this to your players. No accounts needed.">
+          <Field label="Player link">
             <div class="row"><input type="text" readOnly value={link} onFocus={(e) => (e.target as HTMLInputElement).select()} /><button class="btn" onClick={() => copyText(link)}>Copy</button></div>
           </Field>
 
           <Toggle checked={carry} onChange={(v) => { setCarry(v); client.carryParty = v; try { localStorage.setItem('vtt-carry-party', v ? '1' : '0'); } catch { /* ignore */ } }}
-            label="Bring the players' tokens along when I summon them"
-            hint="Their tokens are copied to the new scene with their hit points and conditions." />
+            label="Bring player tokens when summoning the party"
+            hint="Copies current hit points and conditions." />
 
           <h3>What players can do</h3>
           <div class="seg">
@@ -703,7 +703,6 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
             ))}
             {client.settings.preset === 'custom' && <button class="on">Custom</button>}
           </div>
-          <p class="muted">Trusting: players can do nearly everything. Standard: players only move their own token. Strict: you control tokens and drawing.</p>
           {(Object.keys(PERM_LABELS) as (keyof Permissions)[]).map((k) => (
             <Toggle key={k} checked={perm[k]} label={PERM_LABELS[k].label} hint={PERM_LABELS[k].hint} onChange={(v) => setPerm({ [k]: v })} />
           ))}
@@ -712,11 +711,9 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
       {client.isDM && tab === 'files' && (
         <>
           <h3>Picture uploads</h3>
-          {client.backend.kind === 'mock' && <p class="muted"><strong>Demo mode needs no key:</strong> pictures stay in this browser tab until it is reloaded.</p>}
-          <p class="muted">
-            Maps and token pictures are stored on <a href="https://api.imgbb.com/" target="_blank" rel="noreferrer">imgbb</a> (free). Paste your API key here.
-            Your players use it too, through this table, so use an account you keep just for this.
-          </p>
+          {client.backend.kind === 'mock' ? <p class="muted">Demo uploads last until you reload.</p> : <p class="muted">
+            Players share this table’s <a href="https://api.imgbb.com/" target="_blank" rel="noreferrer">imgbb</a> upload key.
+          </p>}
           <Field label="imgbb API key">
             <div class="row">
               <input {...({ type: showKey ? 'text' : 'password' } as any)} value={key} placeholder="paste key" onInput={(e) => setKey((e.target as HTMLInputElement).value)} />
@@ -726,7 +723,6 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
           </Field>
           <div class="row">
             <button class="btn" disabled={!key.trim() || testing} onClick={async () => { setTesting(true); setLog(await testImgbb(key.trim())); setTesting(false); }}>{testing ? 'Testing…' : 'Test upload'}</button>
-            <span class="muted">Uploads a tiny picture and checks that your browser can show it on the board.</span>
           </div>
           {log && <pre class="log">{log.join('\n')}</pre>}
 
@@ -739,7 +735,6 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
           <MyProfile client={client} />
 
           <h3>Appearance</h3>
-          <p class="muted">Only for you, in this browser.</p>
           <div class="theme-grid">
             {THEMES.map((t) => (
               <button key={t.id} class={`theme-tile ${theme === t.id ? 'on' : ''}`} onClick={() => setTheme(t.id)}>
@@ -748,7 +743,7 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
               </button>
             ))}
           </div>
-          <Field label="Accent colour" hint="The colour of buttons and highlights.">
+          <Field label="Accent colour">
             <div class="row wrap">
               <input type="color" value={getAccent() ?? '#4da3ff'} onInput={(e) => setAccent((e.target as HTMLInputElement).value)} />
               <button class="btn small" disabled={!getAccent()} onClick={() => setAccent(null)}>Use the theme's colour</button>
@@ -756,45 +751,51 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
           </Field>
 
           <h3>Your screen</h3>
-          <p class="muted">These only change what you see.</p>
           <InitPosSetting ui={props.ui} />
           <HeightsSetting ui={props.ui} />
-          <EffectsViewSetting ui={props.ui} />
           {props.onSignOut && <div class="row" style={{ marginTop: '14px' }}><button class="btn danger" onClick={props.onSignOut}>Sign out</button></div>}
         </>
       )}
 
       {tab === 'keys' && (
         <>
-          <MouseSettings ui={props.ui} />
+          <MouseSettings ui={props.ui} canPing={client.canDo('ping')} />
 
           <h3>Shortcuts</h3>
           <ul class="keys">
             <li class="keys-head">Moving around</li>
             <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> — pan the view (hold <kbd>Shift</kbd> to go faster)</li>
-            <li><kbd>Right-drag</kbd> or <kbd>Middle-drag</kbd> (your choice above) or <kbd>Space</kbd>+drag — pan</li>
-            <li><kbd>Wheel</kbd> or <kbd>+</kbd> <kbd>-</kbd> — zoom, <kbd>0</kbd> — fit the map</li>
-            <li><kbd>Z</kbd> — bring the selected tokens into view (or fit the map if none)</li>
-            <li><kbd>Middle-click</kbd> or hold <kbd>left mouse</kbd> for a moment (your choice above) — ping</li>
+            <li><kbd>Space</kbd> + drag — pan</li>
+            <li><kbd>Wheel</kbd> or <kbd>+</kbd> / <kbd>−</kbd> — zoom · <kbd>0</kbd> fit map · <kbd>Z</kbd> focus selection</li>
             <li class="keys-head">Tools</li>
-            <li><kbd>V</kbd> select · <kbd>P</kbd> draw and write · <kbd>C</kbd> spell templates · <kbd>R</kbd> ruler · <kbd>M</kbd> test move</li>
-            <li><kbd>O</kbd> player view · <kbd>F</kbd> fog · <kbd>H</kbd> heights · <kbd>B</kbd> walls · <kbd>I</kbd> initiative (DM)</li>
-            <li><kbd>T</kbd> add a token · <kbd>E</kbd> edit the selected tokens · <kbd>?</kbd> this list</li>
-            <li><kbd>Esc</kbd> — back to select, let go of what you are drawing, or put test moves back</li>
+            <li><kbd>V</kbd> select · <kbd>M</kbd> test move · <kbd>?</kbd> shortcuts
+              {client.canDo('draw') && <> · <kbd>P</kbd> draw and write</>}
+              {client.canDo('template') && <> · <kbd>C</kbd> spell templates</>}
+              {client.canDo('measure') && <> · <kbd>R</kbd> ruler</>}
+            </li>
+            {client.isDM && <li><kbd>O</kbd> player view · <kbd>F</kbd> fog · <kbd>H</kbd> elevation · <kbd>B</kbd> walls · <kbd>I</kbd> initiative</li>}
+            <li><kbd>Esc</kbd> cancel or return to Select</li>
             <li class="keys-head">Tokens</li>
-            <li><kbd>Shift</kbd>+click — multi-select, drag on empty space — box select, <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> — next / previous token</li>
-            <li><kbd>Arrows</kbd> — nudge one square (or hex), <kbd>Alt</kbd> while dragging — move without snapping, <kbd>Del</kbd> — delete</li>
-            <li><kbd>]</kbd> raise the selected tokens 5 ft (they fly) · <kbd>[</kbd> lower them (down to the ground)</li>
-            <li><kbd>K</kbd> hide / reveal the selected tokens · <kbd>L</kbd> lock / unlock them (DM)</li>
-            <li><kbd>N</kbd> next turn · <kbd>Shift</kbd>+<kbd>N</kbd> previous turn (DM, with initiative running)</li>
-            <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo, <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> copy selections, cut tokens, paste at the pointer, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all</li>
+            <li><kbd>E</kbd> edit selected tokens{client.canDo('create') && <> · <kbd>T</kbd> add a token · <kbd>Ctrl+D</kbd> duplicate</>}</li>
+            <li><kbd>Shift</kbd> + click to add to selection · drag empty space to box select</li>
+            <li><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd> next / previous token · <kbd>Ctrl+A</kbd> select all</li>
+            <li><kbd>Arrows</kbd> nudge · <kbd>Alt</kbd> + drag to ignore snapping · <kbd>Del</kbd> delete</li>
+            <li><kbd>]</kbd> / <kbd>[</kbd> raise / lower by 5 ft</li>
+            {client.isDM && <li><kbd>K</kbd> hide / reveal · <kbd>L</kbd> lock / unlock</li>}
+            {client.isDM && <li><kbd>N</kbd> / <kbd>Shift+N</kbd> next / previous turn</li>}
+            <li class="keys-head">Editing</li>
+            <li><kbd>Ctrl+Z</kbd> undo · <kbd>Ctrl+Y</kbd> redo</li>
+            <li><kbd>Ctrl+C</kbd> copy · <kbd>Ctrl+X</kbd> cut tokens · <kbd>Ctrl+V</kbd> paste at pointer</li>
             <li class="keys-head">Test move</li>
-            <li><kbd>Enter</kbd> — keep the test moves, <kbd>Esc</kbd> — put everything back, right-click — go back one step</li>
-            <li class="muted">"Multi-step" in the test move bar makes each drag a new leg of the move, with the whole distance shown.</li>
-            <li class="keys-head">While drawing</li>
-            <li><kbd>Shift</kbd> locks angles and makes squares, <kbd>Alt</kbd> turns off snapping</li>
-            <li class="keys-head">Teleport (DM)</li>
-            <li>Hold <kbd>Q</kbd> and drag a token to teleport across walls or cliffs. You can also right-click its destination and choose “Teleport selected token here”.</li>
+            <li><kbd>Enter</kbd> keep moves · <kbd>Esc</kbd> cancel · right-click undo last step</li>
+            {client.canDo('draw') && <>
+              <li class="keys-head">While drawing</li>
+              <li><kbd>Shift</kbd> lock angles or draw a square · <kbd>Alt</kbd> ignore snapping</li>
+            </>}
+            {client.isDM && <>
+              <li class="keys-head">Teleport</li>
+              <li>Hold <kbd>Q</kbd> and drag a token to teleport across walls or cliffs.</li>
+            </>}
           </ul>
         </>
       )}
@@ -888,7 +889,7 @@ export function ClaimModal(props: { client: TableClient; onClose: () => void; on
 }
 
 /** Which mouse button pans and how pinging works. Saved in this browser only. */
-function MouseSettings(props: { ui: UiState }) {
+function MouseSettings(props: { ui: UiState; canPing: boolean }) {
   const d = useUi(props.ui);
   const panMiddle = d.panButton === 'middle';
   return (
@@ -899,12 +900,12 @@ function MouseSettings(props: { ui: UiState }) {
           <button class={d.panButton === 'middle' ? 'on' : ''} onClick={() => props.ui.set({ panButton: 'middle' })}>Middle mouse</button>
         </div>
       </Field>
-      <Field label="Ping with" hint={panMiddle ? 'The middle button is used for panning, so pinging uses a held left click.' : 'Hold-to-ping waits a moment so it does not fire when you click or drag.'}>
+      {props.canPing && <Field label="Ping with" hint={panMiddle ? 'Middle mouse is assigned to pan.' : undefined}>
         <div class="seg">
           <button class={!panMiddle && d.pingMode === 'middle' ? 'on' : ''} disabled={panMiddle} onClick={() => props.ui.set({ pingMode: 'middle' })}>Middle click</button>
           <button class={panMiddle || d.pingMode === 'hold' ? 'on' : ''} onClick={() => props.ui.set({ pingMode: 'hold' })}>Hold left mouse</button>
         </div>
-      </Field>
+      </Field>}
     </>
   );
 }
@@ -913,18 +914,6 @@ function HeightsSetting(props: { ui: UiState }) {
   const d = useUi(props.ui);
   return (
     <Toggle label="Always show terrain" checked={d.heightView === 'always'} onChange={v => props.ui.set({heightView:v ? 'always' : 'auto'})} />
-  );
-}
-
-function EffectsViewSetting(props: { ui: UiState }) {
-  const d = useUi(props.ui);
-  return (
-    <Field label="When the Effects window opens" hint="Jumping moves the view so the token sits beside the window.">
-      <div class="seg">
-        <button class={d.fxJump ? 'on' : ''} onClick={() => props.ui.set({ fxJump: true })}>Jump to the token</button>
-        <button class={!d.fxJump ? 'on' : ''} onClick={() => props.ui.set({ fxJump: false })}>Stay where I was</button>
-      </div>
-    </Field>
   );
 }
 
@@ -948,7 +937,7 @@ export function MyProfile(props: { client: TableClient }) {
   if (!me) return <p class="muted">You haven't joined this table yet.</p>;
   return (
     <div class="me-edit">
-      <Field label="Name" hint="Shown on your pings and in the player list.">
+      <Field label="Name">
         <input key={me.name} type="text" defaultValue={me.name} maxLength={30}
           onBlur={(e) => { const v = (e.target as HTMLInputElement).value.trim(); if (v && v !== me.name) void client.updatePlayer({ name: v }); }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />

@@ -3,6 +3,8 @@ import type { AuthUser } from '../types';
 export type Unsub = () => void;
 
 export interface ChildHandlers {
+  /** Runs once after the initial children have been delivered, including an empty collection. */
+  ready?: () => void;
   added?: (key: string, value: any) => void;
   changed?: (key: string, value: any) => void;
   removed?: (key: string, value: any) => void;

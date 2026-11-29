@@ -4,7 +4,7 @@ import { FX_EMOJI, FX_GROUPS, FX_LOOKS, FX_PRESETS, FX_TICKS, fxDuration, fxTick
 import type { TableClient } from '../state/client';
 import type { UiState } from '../state/ui';
 import type { Effect, FxLook, FxTick, Token } from '../types';
-import { FloatWin, toast, useClient, useUi } from './common';
+import { FloatWin, toast, useClient } from './common';
 
 /** The text colour that reads on top of a coloured badge. */
 export function onColor(c: string): string {
@@ -32,8 +32,6 @@ export function FxIcons(props: { fx: Effect[]; max?: number }) {
 interface Draft { n: string; ic: string; c: string; look: FxLook; tint: boolean; tc: string; timed: boolean; rounds: number; tick: FxTick; preset: string }
 /** Remembered while the page is open, so a run of similar effects does not need the same settings picked each time. */
 let last: Pick<Draft, 'look' | 'timed' | 'rounds' | 'tick'> = { look: 'badge', timed: true, rounds: 1, tick: 'end' };
-/** Where the window was last dragged to (the "stays where it was" setting reopens it there). */
-let winPos: { x: number; y: number } | null = null;
 const WIN_W = 410;
 const defaultPos = () => ({ x: Math.max(80, window.innerWidth - WIN_W - 78), y: 64 });
 
@@ -156,7 +154,6 @@ const presetItems = (): Item[] => FX_PRESETS.map((p: FxPreset) => ({ key: `p:${p
 export function EffectsWindow(props: { client: TableClient; ui: UiState; board: Board | null; ids: string[]; onClose: () => void }) {
   const { client, ui } = props;
   useClient(client);
-  const d0 = useUi(ui);
   const tokens = props.ids.map((id) => client.scene?.tokens.get(id)).filter((t): t is Token => !!t);
   const multi = tokens.length > 1;
   const [d, setD] = useState<Draft>({ n: '', ic: '', c: '#ff6b6b', tint: false, tc: '', ...last, preset: '' });
@@ -165,17 +162,17 @@ export function EffectsWindow(props: { client: TableClient; ui: UiState; board: 
   const [hover, setHover] = useState<Item | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine[]>(() => loadMine());
-  const [pos, setPos] = useState(() => (ui.data.fxJump || !winPos ? defaultPos() : winPos));
+  const [pos, setPos] = useState(defaultPos);
   const set = (p: Partial<Draft>) => setD((x) => {
     const next = { ...x, ...p };
     last = { look: next.look, timed: next.timed, rounds: next.rounds, tick: next.tick };
     return next;
   });
 
-  // when it opens: line the view up so the token is on the left and this window on the right (if that is what the setting says)
+  // when it opens: line the view up so the token is on the left and this window on the right
   const idsKey = props.ids.join(',');
   useEffect(() => {
-    if (ui.data.fxJump) { winPos = null; props.board?.showLeftOf(props.ids, window.innerWidth - pos.x + 24); }
+    props.board?.showLeftOf(props.ids, window.innerWidth - pos.x + 24);
   }, [idsKey, props.board]);
 
   // what is drawn on the token(s) while deciding: the highlighted list entry, or else what the form describes
@@ -215,12 +212,12 @@ export function EffectsWindow(props: { client: TableClient; ui: UiState; board: 
     set({ n: e.n, ic: e.ic, c: e.c, look: e.look, tint: e.tint, tc: e.tc, timed: e.left != null, rounds: e.left ?? last.rounds, tick: e.tick, preset: isPreset(e.n) ? e.n : '' });
   };
   const toggleTint = (e: Effect) => void client.replaceEffect(t0.id, e.id, { ...e, tint: !e.tint }).catch((err) => toast((err as Error).message, 'error'));
-  const resetPos = () => { winPos = null; setPos(defaultPos()); if (ui.data.fxJump) props.board?.showLeftOf(props.ids, window.innerWidth - defaultPos().x + 24); };
+  const resetPos = () => { setPos(defaultPos()); props.board?.showLeftOf(props.ids, window.innerWidth - defaultPos().x + 24); };
 
   const word = editing ? 'Update' : 'Add';
   const label = d.n.trim() ? `“${d.n.trim()}”` : 'effect';
   return (
-    <FloatWin label="Effects" width={WIN_W} pos={pos} onMove={(p) => { winPos = p; }} onReset={resetPos} onClose={props.onClose}
+    <FloatWin label="Effects" width={WIN_W} pos={pos} onMove={setPos} onReset={resetPos} onClose={props.onClose}
       title={<>✨ Effects · {multi ? `${tokens.length} tokens` : t0.name || 'Unnamed token'}</>}
       footer={<>
         <button class="btn primary" onClick={add}>{word} {label}{multi ? ` on ${tokens.length} tokens` : ''}</button>
@@ -327,13 +324,6 @@ export function EffectsWindow(props: { client: TableClient; ui: UiState; board: 
       </div>
 
       <p class="hint fx-previewnote">{shownFx ? 'The token is showing a preview. Nothing is added until you press the button.' : 'Pick an effect to preview it on the token.'}</p>
-      <div class="field fx-viewset">
-        <span class="field-label">When this window opens</span>
-        <div class="seg fx-looks">
-          <button class={d0.fxJump ? 'on' : ''} title="Move the view so the token is on the left and this window on the right" onClick={() => ui.set({ fxJump: true })}>Jump to the token</button>
-          <button class={!d0.fxJump ? 'on' : ''} title="Leave the view and the window where they were" onClick={() => ui.set({ fxJump: false })}>Stay where I was</button>
-        </div>
-      </div>
     </FloatWin>
   );
 }

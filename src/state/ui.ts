@@ -149,8 +149,6 @@ export interface UiData {
   textEdit: { id: string | null; x: number; y: number } | null;
   /** bumps whenever the view moves while the text editor is open, so it follows the map */
   camRev: number;
-  /** opening the Effects window moves the view so the token is on the left and the window on the right (otherwise the view stays put) */
-  fxJump: boolean;
   /** an effect being tried out in the Effects window: drawn on these tokens but not saved */
   fxDraft: { ids: string[]; fx: Effect } | null;
 }
@@ -198,7 +196,7 @@ export class UiState {
     autoGrid: readFlag('vtt-auto-grid', true),
     sceneFolder: (() => { try { return localStorage.getItem('vtt-scene-folder') || 'all'; } catch { return 'all'; } })(),
     textEdit: null, camRev: 0, initOpen: false,
-    fxJump: readFlag('vtt-fx-jump', true), fxDraft: null,
+    fxDraft: null,
     heightFt: (() => { try { const n = Number(localStorage.getItem('vtt-height-ft')); return Number.isFinite(n) && localStorage.getItem('vtt-height-ft') !== null ? n : 10; } catch { return 10; } })(),
     heightMode: readStr('vtt-height-mode', 'paint', ['paint', 'erase', 'move'] as const),
     groundKind: readStr('vtt-ground-kind', 'height', ['height', 'rough'] as const),
@@ -304,7 +302,6 @@ export class UiState {
       if (patch.autoGrid !== undefined) localStorage.setItem('vtt-auto-grid', patch.autoGrid ? '1' : '0');
       if (patch.sceneFolder !== undefined) localStorage.setItem('vtt-scene-folder', patch.sceneFolder);
       if (patch.sharePlot !== undefined) localStorage.setItem('vtt-share-plot', patch.sharePlot ? '1' : '0');
-      if (patch.fxJump !== undefined) localStorage.setItem('vtt-fx-jump', patch.fxJump ? '1' : '0');
     } catch { /* ignore */ }
     if (patch.tool !== undefined || patch.drawSel || patch.heightMode || patch.groundKind) {
       if (!('gradientArea' in patch)) patch.gradientArea = undefined;

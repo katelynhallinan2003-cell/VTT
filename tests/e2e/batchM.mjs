@@ -1,4 +1,4 @@
-// Round 5c: the Effects window. Searchable list, picture pop-up, live preview, tint, dragging, and the jump / stay setting.
+// Round 5c: the Effects window. Searchable list, picture pop-up, live preview, tint, dragging, and camera focus.
 import { launch, watch, sleep } from './lib.mjs';
 import { mkdirSync } from 'node:fs';
 const BASE = (process.env.BASE || 'http://127.0.0.1:4174/') + '?demo';
@@ -181,26 +181,14 @@ await dm.locator('.fwin').count();
 await dm.locator('.tokentag .btn', { hasText: 'Effects' }).click();
 await win.waitFor();
 await sleep(100);
-await dm.locator('.fx-viewset .seg button', { hasText: 'Stay where I was' }).click();
+check('Effects has no camera preference', await win.getByText('Stay where I was').count() === 0);
 await dm.locator('.fwin-head .icon-btn').click();
-// move the view somewhere else, then reopen
 await dm.evaluate(([x, y]) => window.__vtt.board.centerOn({ x, y }), [12 * cell, 3 * cell]);
-await sleep(200);
-const camA = await camNow();
 await dm.evaluate((i) => window.__vtt.ui.select([i]), orc);
-await dm.locator('.tokentag .btn', { hasText: 'Effects' }).click();
-await win.waitFor();
-await sleep(500);
-const camB = await camNow();
-check('with "stay where I was" the view does not move', Math.abs(camA.tx - camB.tx) < 1 && Math.abs(camA.ty - camB.ty) < 1 && Math.abs(camA.zoom - camB.zoom) < 1e-6);
-check('the setting is remembered', (await dm.evaluate(() => localStorage.getItem('vtt-fx-jump'))) === '0');
-await dm.locator('.fwin-head .icon-btn').click();
 await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await dm.locator('.modal').waitFor();
 await dm.locator('.modal .tabs button', { hasText: 'You' }).click();
-check('it is also in Settings', (await dm.locator('.modal .field', { hasText: 'When the Effects window opens' }).count()) === 1);
-await dm.locator('.modal .seg button', { hasText: 'Jump to the token' }).click();
-check('and changes the same switch', (await dm.evaluate(() => window.__vtt.ui.data.fxJump)) === true);
+check('Settings has no Effects camera preference', await dm.getByText('When the Effects window opens').count() === 0);
 await dm.keyboard.press('Escape');
 await sleep(150);
 await dm.locator('.tokentag .btn', { hasText: 'Effects' }).click();

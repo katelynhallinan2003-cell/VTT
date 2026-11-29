@@ -345,3 +345,7 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#221 Double-click selection across tools** (added 2026-11-29, completed 2026-11-29). Double-click selects visible board objects from any tool. Tokens take priority and stationary paint and erase clicks yield to selection.
 - [x] **#222 Paste board selections at the mouse** (added 2026-11-29, completed 2026-11-29). Paste places new board objects at the pointer and preserves group spacing. Drawings, spells, walls, terrain and maps use the same shortcuts as tokens.
 - [x] **#223 Selection cursor** (added 2026-11-29, completed 2026-11-29). Draw Select uses the selection arrow.
+- [x] **#224 Ruler reminders** (added 2026-11-29, completed 2026-11-29). Show the gestures for the current measurement mode.
+- [x] **#225 Settings copy and Effects** (added 2026-11-29, completed 2026-11-29). Trim player and GM settings and remove the Effects camera preference.
+- [x] **#226 Role-aware shortcuts** (added 2026-11-29, completed 2026-11-29). List available tools and GM commands according to role and permissions.
+- [x] **#227 Token chooser on arrival** (added 2026-11-29, completed 2026-11-29). Check the current map’s tokens before offering to claim one.

@@ -224,7 +224,11 @@ export class MockBackend implements Backend {
   listenChildren(path: string, h: ChildHandlers): Unsub {
     const l: ChildL = { path, h, last: {} };
     this.childLs.add(l);
-    queueMicrotask(() => { if (this.childLs.has(l)) this.diffChildren(l); });
+    queueMicrotask(() => {
+      if (!this.childLs.has(l)) return;
+      this.diffChildren(l);
+      h.ready?.();
+    });
     return () => this.childLs.delete(l);
   }
 

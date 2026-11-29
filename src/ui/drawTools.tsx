@@ -546,9 +546,11 @@ export function RulerFlyout(props: { ui: UiState; client: TableClient }) {
     <div class="flyout">
       <div class="flyout-title">Ruler</div>
       {!client.canDo('measure') && <p class="hint">The ruler is turned off for players.</p>}
-      <p class="hint">Drag to measure. Alt: measure freely, off the grid. Right-click or Esc clears it.</p>
-      <Toggle checked={d.rulerMulti} onChange={(v) => ui.set({ rulerMulti: v })} label="Measure in several steps"
-        hint="Each drag carries on from the last. Right-click takes back a step; Shift+drag starts again." />
+      <Toggle checked={d.rulerMulti} onChange={(v) => ui.set({ rulerMulti: v })} label="Measure in several steps" />
+      {client.canDo('measure') && <p class="hint">
+        {currentOverlay(client.grid) !== 'none' && 'Alt ignores the grid. '}
+        {d.rulerMulti ? 'Right-click undoes a step. Shift-drag starts over.' : 'Right-click clears.'}
+      </p>}
       <span class="field-label">Colour</span>
       <Colors value={d.rulerColor} fallback={mine} sameLabel="Use my player colour" onPick={(c) => ui.set({ rulerColor: c })} />
       <Toggle checked={d.sharePlot} onChange={(v) => ui.set({ sharePlot: v })} label="Show my ruler to everyone" />

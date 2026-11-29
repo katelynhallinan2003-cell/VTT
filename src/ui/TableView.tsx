@@ -41,7 +41,7 @@ type ModalState =
   | { kind: 'colorHeights' }
   | { kind: 'library' }
   | { kind: 'settings'; tab?: SettingsTab }
-  | { kind: 'claim' }
+  | { kind: 'claim'; autoScene?: string }
   | { kind: 'handouts'; openId?: string | null }
   | { kind: 'editToken'; ids: string[] }
   | { kind: 'grid'; sceneId: string; rect: Rect; derived: { cell: number; ox: number; oy: number } };
@@ -93,7 +93,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
   /** the tokens whose Effects window is open (it floats over the board, so it is not a modal) */
   const [fxWin, setFxWin] = useState<string[] | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
-  const claimOffered = useRef(false);
+  const checkedEntry = useRef<TableClient['scene']>(null);
   const modalRef = useRef<ModalState>(null);
   modalRef.current = modal;
   /** a handout the DM just showed: it opens over whatever else is open, so it is never missed */
@@ -183,17 +183,32 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
     });
   }, [client]);
 
-  // ---- offer to claim a token the first time a player sees unclaimed tokens
+  // Decide once per map entry, after the visible tokens have arrived.
   const scene = client.scene;
   useEffect(() => {
-    if (client.isDM || claimOffered.current || !scene?.loaded || !client.me) return;
-    const unclaimed = [...scene.tokens.values()].some((t) => client.canDo('claim', t));
-    if (client.myTokens().length === 0 && (unclaimed || client.canDo('create')) && !sessionStorage.getItem('vtt-claim-' + client.tableId)) {
-      claimOffered.current = true;
-      sessionStorage.setItem('vtt-claim-' + client.tableId, '1');
-      if (!modalRef.current) setModal({ kind: 'claim' });
+    if (client.isDM) return;
+    if (modal?.kind === 'claim' && modal.autoScene && modal.autoScene !== scene?.id) {
+      setModal(null);
+      return;
     }
-  }, [client.rev]);
+    if (!scene?.meta || !scene.tokensReady || !client.playersReady || !client.settingsReady || !client.me) return;
+    if (checkedEntry.current === scene && !(modal?.kind === 'claim' && modal.autoScene)) return;
+    const hasToken = client.myTokens().length > 0 || [...scene.tokens.values()].some(t => {
+      // A returning player's token may still be transferring from their previous login.
+      const owner = t.ownerUid && client.players.get(t.ownerUid);
+      return owner && !owner.online && owner.rid && owner.rid === client.me?.rid;
+    });
+    if (hasToken) {
+      checkedEntry.current = scene;
+      if (modal?.kind === 'claim' && modal.autoScene) setModal(null);
+      return;
+    }
+    if (checkedEntry.current === scene || modal) return;
+    checkedEntry.current = scene;
+    if (client.canDo('create') || [...scene.tokens.values()].some(t => client.canDo('claim', t))) {
+      setModal({ kind: 'claim', autoScene: scene.id });
+    }
+  }, [client.rev, modal]);
 
   // ---- the DM removed this player from the list: send them back to the join form
   const hadMe = useRef(false);

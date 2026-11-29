@@ -71,6 +71,7 @@ export class FirebaseBackend implements Backend {
       onChildChanged(r, (s) => h.changed?.(s.key!, s.val()), err),
       onChildRemoved(r, (s) => h.removed?.(s.key!, s.val()), err),
     ];
+    if (h.ready) offs.push(onValue(r, h.ready, err, { onlyOnce: true }));
     return () => offs.forEach((o) => o());
   }
 

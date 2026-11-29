@@ -67,10 +67,9 @@ export function CampaignFileSection(props: { client: TableClient }) {
     <>
       <h3>Campaign file</h3>
       <p class="muted">
-        One file with every scene (tokens, walls, fog, drawings, initiative) and your handouts: a backup, or a way to move to another table.
-        It includes your hidden things, so keep it to yourself. Pictures are saved as links.
+        Includes all scenes and handouts, including hidden content. Pictures are stored as links.
       </p>
-      <Toggle checked={withLibrary} label="Include my map and token library" hint="The pictures saved in your account, not only the ones on this table." onChange={setWithLibrary} />
+      <Toggle checked={withLibrary} label="Include my map and token library" onChange={setWithLibrary} />
       <div class="row wrap">
         <button class="btn primary" disabled={busy} onClick={() => void save()}>{busy && !pending ? 'Saving…' : 'Save campaign to a file'}</button>
         <button class="btn" disabled={busy} onClick={() => pick.current?.click()}>Add a saved campaign…</button>
@@ -87,12 +86,12 @@ export function CampaignFileSection(props: { client: TableClient }) {
             ) : 'No scenes.'}
             {d.handouts ? ` ${d.handouts} handout${d.handouts === 1 ? '' : 's'}.` : ''}
           </div>
-          <p class="muted">Added next to what you have: nothing here is changed or replaced. Player tokens come in unclaimed, handouts not shown.</p>
+          <p class="muted">Adds scenes alongside yours. Imported tokens are unclaimed and handouts start hidden.</p>
           {(d.maps || d.tokens) ? (
             <Toggle checked={useLibrary} label={`Add its library to mine (${d.maps} map${d.maps === 1 ? '' : 's'}, ${d.tokens} token${d.tokens === 1 ? '' : 's'})`} hint="Pictures you already have are skipped." onChange={setUseLibrary} />
           ) : null}
           {pending.file.table.settings ? (
-            <Toggle checked={usePerms} label="Use its player permissions" hint="Replaces what players can do at this table with the file's settings." onChange={setUsePerms} />
+            <Toggle checked={usePerms} label="Replace this table’s player permissions" onChange={setUsePerms} />
           ) : null}
           <div class="row wrap">
             <button class="btn primary" disabled={busy} onClick={() => void add()}>{busy ? 'Adding…' : 'Add to this table'}</button>

@@ -35,12 +35,12 @@ export const PRESETS: Record<'trusting' | 'standard' | 'strict', Permissions> = 
 };
 
 export const PERM_LABELS: Record<keyof Permissions, { label: string; hint: string }> = {
-  playersMoveAnyToken: { label: 'Move and edit any token', hint: 'Off: players can only touch the token they own.' },
+  playersMoveAnyToken: { label: 'Move and edit any token', hint: 'When off, players can still edit and move their own tokens.' },
   playersCreateTokens: { label: 'Create tokens', hint: '' },
-  playersDeleteAnyToken: { label: 'Delete any token', hint: 'Off: players can only delete tokens they own.' },
-  playersPing: { label: 'Ping the map', hint: 'Shows everyone a spot on the map.' },
+  playersDeleteAnyToken: { label: 'Delete any token', hint: 'Players can always delete their own unlocked tokens.' },
+  playersPing: { label: 'Ping the map', hint: '' },
   playersDraw: { label: 'Draw and write', hint: '' },
-  playersTemplates: { label: 'Place spell templates', hint: 'Cones, cubes, spheres and lines. Works even if drawing is off.' },
+  playersTemplates: { label: 'Place spell templates', hint: 'Drawing also grants this permission.' },
   playersMeasure: { label: 'Use the ruler', hint: '' },
 };
 

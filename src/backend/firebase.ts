@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import {
   getDatabase, get as dbGet, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, onValue,
-  push, ref, runTransaction, remove as dbRemove, set as dbSet, update as dbUpdate, type Database,
+  equalTo, orderByChild, query, push, ref, runTransaction, remove as dbRemove, set as dbSet, update as dbUpdate, type Database,
 } from 'firebase/database';
 import type { AppConfig, AuthUser } from '../types';
 import type { Backend, ChildHandlers, Unsub } from './types';
@@ -61,6 +61,10 @@ export class FirebaseBackend implements Backend {
 
   listen(path: string, cb: (v: any) => void, onError?: (e: Error) => void): Unsub {
     return onValue(ref(this.db, path), (s) => cb(s.val()), (e) => onError?.(e));
+  }
+
+  listenOwnedTokens(path: string, uid: string, cb: (rows: Record<string, any>) => void, onError?: (e: Error) => void): Unsub {
+    return onValue(query(ref(this.db, path), orderByChild('ownerUid'), equalTo(uid)), s => cb(s.val() ?? {}), e => onError?.(e));
   }
 
   listenChildren(path: string, h: ChildHandlers, onError?: (e: Error) => void): Unsub {

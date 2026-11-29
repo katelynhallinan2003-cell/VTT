@@ -51,13 +51,13 @@ function drawFramed(ctx: CanvasRenderingContext2D, img: HTMLImageElement, framin
 }
 
 /** A small "choose a picture" button that hands back the chosen file. */
-export function PickImage(props: { label: string; onFile: (f: File) => void; disabled?: boolean }) {
+export function PickImage(props: { hidden?: boolean; label: string; onFile: (f: File) => void; disabled?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input ref={ref} type="file" accept="image/*" hidden
+      <input ref={ref} type="file" accept="image/*" disabled={props.disabled} hidden
         onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) props.onFile(f); (e.target as HTMLInputElement).value = ''; }} />
-      <button class="btn small" disabled={props.disabled} onClick={() => ref.current?.click()}>{props.label}</button>
+      {!props.hidden && <button class="btn small" disabled={props.disabled} onClick={() => ref.current?.click()}>{props.label}</button>}
     </>
   );
 }

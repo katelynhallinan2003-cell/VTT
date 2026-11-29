@@ -61,7 +61,7 @@ export function PlayerCardModal(props: { client: TableClient; uid: string; onClo
         </p>
         <h4 style={{ marginTop: 0 }}>Saved tokens</h4>
         {saved === null && <p class="muted">Looking…</p>}
-        {saved?.length === 0 && <p class="muted">{player.name} has not saved a token yet. They save one from the menu of their token.</p>}
+        {saved?.length === 0 && <p class="muted">{player.name} has no saved tokens.</p>}
         {!!saved?.length && (
           <div class="thumbs big">
             {saved.map((e) => (

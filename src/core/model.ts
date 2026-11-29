@@ -31,6 +31,7 @@ export const TOKEN_SIZES: { label: string; size: number }[] = [
 export const DEFAULT_BG = '#ffffff';
 /** earlier versions defaulted to these; treat them as "not chosen" so every table gets the white drawing surface */
 const OLD_DEFAULT_BGS = new Set(['#1b1d23', '#eceae4']);
+export const PLAYER_TOKEN_PURPLE = '#78648f';
 export const DM_COLOR = '#ffe119';
 
 export const PLAYER_COLORS = [
@@ -430,6 +431,9 @@ export function normalizeView(raw: any): ViewCall | null {
 export function normalizePlayer(uid: string, raw: any): Player {
   return {
     uid,
+    placement: typeof raw?.placement?.id === 'string' && typeof raw.placement.sid === 'string'
+      ? { id:raw.placement.id, sid:raw.placement.sid, answer:raw.placement.answer === 'declined' ? 'declined'
+        : Number.isFinite(raw.placement.answer?.x) && Number.isFinite(raw.placement.answer?.y) ? raw.placement.answer : undefined } : undefined,
     name: str(raw?.name, 'Player'),
     color: str(raw?.color, '#ffffff'),
     online: bool(raw?.online, false),

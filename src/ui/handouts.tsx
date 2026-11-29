@@ -133,7 +133,7 @@ export function HandoutsModal(props: { client: TableClient; openId?: string | nu
         </Field>
         <Field label="Picture" hint="A handout can be words, a picture, or both.">
           <div class="row wrap" style={{ marginBottom: 0 }}>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void pick(f); (e.target as HTMLInputElement).value = ''; }} />
+            <input ref={fileRef} disabled={busy} type="file" accept="image/*" hidden onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void pick(f); (e.target as HTMLInputElement).value = ''; }} />
             <button class="btn small" disabled={busy} onClick={() => fileRef.current?.click()}>{img ? 'Replace picture…' : 'Add picture…'}</button>
             {img && <button class="btn small" disabled={busy} onClick={() => setImg(null)}>Remove picture</button>}
           </div>

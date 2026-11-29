@@ -58,3 +58,23 @@ export async function uploadImage(client: TableClient, file: Blob, kind: 'map' |
   if (kind === 'token') addRecent({ url: out.url, name: name ?? 'token' });
   return out;
 }
+
+/** Send a pasted picture through the same validation and upload as the active file picker. */
+export function pastePicture(e: ClipboardEvent) {
+  const dt = e.clipboardData;
+  if (!dt) return;
+  const file = [...dt.files].find(f => f.type.startsWith('image/')) ??
+    [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
+  if (!file) return;
+  const dialog = [...document.querySelectorAll('.modal')].at(-1);
+  const target = e.target instanceof Element ? e.target : document.activeElement;
+  const dock = target?.closest('.dock') ?? (target?.closest('.rail-tab.on') ? document.querySelector('.dock') : null);
+  const scope = dialog ?? dock;
+  const input = scope?.querySelector<HTMLInputElement>('input[type=file][accept*="image"]:not(:disabled)');
+  if (!input) return;
+  const files = new DataTransfer();
+  files.items.add(file);
+  input.files = files.files;
+  e.preventDefault();
+  input.dispatchEvent(new Event('change', {bubbles:true}));
+}

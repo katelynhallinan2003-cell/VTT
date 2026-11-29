@@ -38,7 +38,7 @@ await dm.keyboard.press('e');
 await dm.waitForSelector('.crop-stage');
 await sleep(500);
 
-check('the picture tools start tucked away for a token that has a picture', (await dm.locator('.modal .seg button', { hasText: 'Erase image' }).count()) === 0 && (await dm.locator('.modal .field-label, .modal label', { hasText: 'Ring thickness' }).count()) === 0);
+check('the picture tools start tucked away for a token that has a picture', (await dm.locator('.modal .seg button', { hasText: 'Erase image' }).count()) === 0 && !await dm.getByText('Ring thickness', {exact:true}).isVisible());
 check('but size and ring colour stay', (await dm.locator('.modal label, .modal .field-label', { hasText: /^Size/ }).count()) > 0);
 await dm.locator('.modal .btn', { hasText: 'Picture tools' }).click();
 await sleep(150);
@@ -59,7 +59,9 @@ async function swipe(f0, f1, steps = 8) {
   await dm.mouse.move(a.x, a.y); await dm.mouse.down(); await dm.mouse.move(b.x, b.y, { steps }); await dm.mouse.up();
 }
 
-check('opening the tools shows shape and ring thickness again', (await dm.locator('.modal', { hasText: 'Ring thickness' }).count()) === 1);
+await dm.locator('.modal summary', {hasText:'Advanced'}).click();
+check('Advanced shows ring thickness', await dm.getByText('Ring thickness', {exact:true}).isVisible());
+await dm.locator('.modal summary', {hasText:'Advanced'}).click();
 check('the editor has five tools', (await dm.locator('.modal .seg button').count()) >= 5);
 for (const t of ['Move', 'Paint', 'Erase paint', 'Erase image', 'Auto select']) check(`has a ${t} button`, (await modeBtn(t).count()) === 1);
 

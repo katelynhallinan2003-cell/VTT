@@ -24,6 +24,7 @@ class Snap {
     if (v === null || typeof v !== 'object') return false;
     return keys ? keys.every((k) => v[k] !== undefined && v[k] !== null) : Object.keys(v).length > 0;
   }
+  isNumber() { return typeof this.v === 'number'; }
   isString() { return typeof this.v === 'string'; }
 }
 
@@ -42,12 +43,12 @@ function prune(v: any): any {
   return v;
 }
 
-function evalExpr(expr: string, ctx: { auth: Auth; data: Snap; newData: Snap; root: Snap; vars: Record<string, string> }): boolean {
+function evalExpr(expr: string, ctx: { query?: Record<string,string>; auth: Auth; data: Snap; newData: Snap; root: Snap; vars: Record<string, string> }): boolean {
   const js = expr.replace(/\.replace\(/g, '.replaceAll(');
   const names = Object.keys(ctx.vars);
   try {
-    const fn = new Function('auth', 'data', 'newData', 'root', ...names, `return (${js});`);
-    return fn(ctx.auth, ctx.data, ctx.newData, ctx.root, ...names.map((n) => ctx.vars[n])) === true;
+    const fn = new Function('query', 'auth', 'data', 'newData', 'root', ...names, `return (${js});`);
+    return fn(ctx.query ?? {}, ctx.auth, ctx.data, ctx.newData, ctx.root, ...names.map((n) => ctx.vars[n])) === true;
   } catch { return false; }
 }
 
@@ -70,7 +71,7 @@ function chain(path: string[]): Step[] {
   return steps;
 }
 
-function can(db: any, auth: Auth, op: 'read' | 'write', pathStr: string, value: any = null): boolean {
+function can(db: any, auth: Auth, op: 'read' | 'write', pathStr: string, value: any = null, query: Record<string,string> = {}): boolean {
   const path = pathStr.split('/').filter(Boolean);
   const newDb = op === 'write' ? prune(applyWrite(db, path, value)) : db;
   const steps = chain(path);
@@ -78,7 +79,7 @@ function can(db: any, auth: Auth, op: 'read' | 'write', pathStr: string, value: 
   for (const s of steps) {
     const expr = s.node[`.${op}`];
     if (typeof expr !== 'string') continue;
-    if (evalExpr(expr, { auth, data: new Snap(db, s.keys), newData: new Snap(newDb, s.keys), root: new Snap(db, []), vars: s.vars })) { granted = true; break; }
+    if (evalExpr(expr, { query, auth, data: new Snap(db, s.keys), newData: new Snap(newDb, s.keys), root: new Snap(db, []), vars: s.vars })) { granted = true; break; }
   }
   if (!granted) return false;
   if (op === 'write' && value !== null) return validate(db, newDb, auth, path, steps[steps.length - 1], steps.length - 1 === path.length ? steps[steps.length - 1].vars : steps[steps.length - 1].vars, path);
@@ -150,6 +151,31 @@ const stranger: Auth = { uid: 'g1', token: { email: 'rando@gmail.com', email_ver
 
 describe('security rules: access', () => {
   const db = makeDb();
+  it('a player requests placement and only the GM supplies its answer', () => {
+    const path=T+'/players/p1/placement', request={id:'req',sid:'S1'};
+    expect(can(db,p1,'write',path,request)).toBe(true);
+    expect(can(db,p1,'write',path,{...request,answer:{x:10,y:20}})).toBe(false);
+    expect(can(db,p2,'write',path,request)).toBe(false);
+    expect(can(db,dm,'write',path,{...request,answer:{x:10,y:20}})).toBe(true);
+    expect(can(db,dm,'write',path,{...request,answer:{x:'off-map',y:20}})).toBe(false);
+  });
+  it('only a member querying their own assignments can read tokens on an inactive map', () => {
+    const path = T + '/scenes/S2/tokens';
+    expect(can(db,p1,'read',path,null,{orderByChild:'ownerUid',equalTo:'p1'})).toBe(true);
+    expect(can(db,p1,'read',path)).toBe(false);
+    expect(can(db,p1,'read',path,null,{orderByChild:'ownerUid',equalTo:'p2'})).toBe(false);
+    expect(can(db,p2,'read',path,null,{orderByChild:'ownerUid',equalTo:'p2'})).toBe(false);
+    expect(can(db,p1,'read',T+'/tokenMaps/p2')).toBe(false);
+    expect(can(db,p1,'read',T+'/tokenMaps/p1')).toBe(true);
+  });
+  it('a player may release their assigned inactive token but cannot edit or take another', () => {
+    const state = applyWrite(db,[...T.split('/'),'scenes','S2','tokens','cat'],{ownerUid:'p1',x:1,y:2});
+    const path = T+'/scenes/S2/tokens/cat/';
+    expect(can(state,p1,'write',path+'ownerUid',null)).toBe(true);
+    expect(can(state,p2,'write',path+'ownerUid',null)).toBe(false);
+    expect(can(state,p1,'write',path+'x',16)).toBe(false);
+    expect(can(state,p2,'write',path+'gmOnly',true)).toBe(false);
+  });
   it('nobody can list tables or the allowlist', () => {
     expect(can(db, p1, 'read', 'tables')).toBe(false);
     expect(can(db, dm, 'read', 'config/allowedEmails')).toBe(false);

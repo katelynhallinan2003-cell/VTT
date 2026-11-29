@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { RingPicker } from './tokenAppearance';
 import { loadImage } from '../core/images';
 import { BLANK_BG, BLANK_COLS, BLANK_ROWS, MAX_BLANK_SQUARES, clampSquares } from '../core/blankgrid';
 import type { Board } from '../board/Board';
 import { testImgbb } from '../core/imgbb';
 import { snapTokenCenter } from '../core/geometry';
-import { DEFAULT_GRID, PLAYER_COLORS, TOKEN_SIZES } from '../core/model';
+import { DEFAULT_GRID, PLAYER_TOKEN_PURPLE, PLAYER_COLORS, TOKEN_SIZES } from '../core/model';
 import { PERM_LABELS, PRESETS, detectPreset } from '../core/permissions';
 import { makeSampleMap } from '../core/sample';
 import { addLibraryItem, watchLibrary } from '../state/account';
 import type { SavedToken } from '../core/tokenlib';
-import { SavedTokenGrid, saveTokensToLibrary } from './tokenLib';
+import { SavedTokenGrid } from './tokenLib';
 import type { TableClient } from '../state/client';
 import type { UiState } from '../state/ui';
-import type { GridShape, LibraryItem, Permissions, SceneIndexEntry, TokenShape, Vec } from '../types';
+import type { GridShape, LibraryItem, Permissions, SceneIndexEntry, Token, TokenShape, Vec } from '../types';
 import { folderOf, groupScenes } from '../core/folders';
 import { Field, Modal, SliderField, Toggle, copyText, toast, useClient, useTheme, useUi } from './common';
 import { CampaignFileSection } from './campaignFile';
@@ -31,19 +32,19 @@ function useLibrary(client: TableClient, kind: 'maps' | 'tokens'): LibraryItem[]
 }
 
 /** Pick an image from disk. */
-function FilePick(props: { onFile: (f: File) => void; label?: string; accept?: string }) {
+function FilePick(props: { onFile: (f: File) => void; label?: string; accept?: string; disabled?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input ref={ref} type="file" accept={props.accept ?? 'image/*'} hidden
+      <input ref={ref} type="file" disabled={props.disabled} accept={props.accept ?? 'image/*'} hidden
         onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) props.onFile(f); (e.target as HTMLInputElement).value = ''; }} />
-      <button class="btn" onClick={() => ref.current?.click()}>{props.label ?? 'Upload a picture…'}</button>
+      <button class="btn" disabled={props.disabled} onClick={() => ref.current?.click()}>{props.label ?? 'Upload a picture…'}</button>
     </>
   );
 }
 
 // ================================================================== add token
-export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile?: File | null; onClose: () => void; onCreated: (id: string) => void }) {
+export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile?: File | null; onClose: () => void; onCreated: (id: string) => void; onPlace: (token: Partial<Token>) => void }) {
   const { client } = props;
   useClient(client);
   const lib = useLibrary(client, 'tokens');
@@ -53,7 +54,7 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
   const [name, setName] = useState(props.initialFile ? props.initialFile.name.replace(/\.\w+$/, '') : '');
   const [size, setSize] = useState(1);
   const [shape, setShape] = useState<TokenShape>('circle');
-  const [ring, setRing] = useState(client.me?.color ?? '#e8e8ee');
+  const [ring, setRing] = useState(client.isDM ? client.me?.color ?? '#e8e8ee' : PLAYER_TOKEN_PURPLE);
   const [hidden, setHidden] = useState(false);
   const [owner, setOwner] = useState<string>('');
   const [saveLib, setSaveLib] = useState(true);
@@ -96,7 +97,9 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
     return () => { window.removeEventListener('dragover', over, true); window.removeEventListener('drop', drop, true); };
   }, []);
 
+  const openedScene = useRef(client.viewSceneId);
   async function create() {
+    if (busy) return;
     setBusy(true);
     try {
       let img: string | null = null;
@@ -124,11 +127,14 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
       }
       const grid = client.gridAt(props.at);
       const p = grid.snap ? snapTokenCenter(grid, size, props.at) : props.at;
-      const id = await client.addToken({
-        x: p.x, y: p.y, name, img, size, shape, ring, ringW, ...fr, imgBg, hidden: client.isDM && hidden,
+      if (client.viewSceneId !== openedScene.current) throw new Error('The map changed. Open Add token on the current map.');
+      const token = {
+        name, img, size, shape, ring, ringW, ...fr, imgBg, hidden: client.isDM && hidden,
         ownerUid: client.isDM ? (owner === '__nobody' ? null : owner || null) : client.uid,
         gmOnly: client.isDM && owner === '__nobody' || undefined,
-      });
+      };
+      if (!client.isDM) { props.onPlace(token); return; }
+      const id = await client.addToken({...token,...p});
       props.onCreated(id);
       props.onClose();
     } catch (e) {
@@ -144,8 +150,8 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
         <div>
           <TokenCropper src={chosenUrl} shape={shape} ring={ring} ringW={ringW} name={name} framing={framing} onChange={setFraming} bg={imgBg} onBg={setImgBg} paintApi={paintApi} tools={tools} />
           <div class="row wrap" style={{ marginTop: '10px', justifyContent: 'center' }}>
-            <button class={`btn small ${tools ? 'primary' : ''}`} title="Paint on the picture, erase parts of it, cut out with auto select, and set the colour behind it" onClick={() => setTools((v) => !v)}>
-              {tools ? 'Hide picture tools' : 'Picture tools…'}
+            <button class={`btn small ${tools ? 'picture-hide' : ''}`} title="Paint on the picture, erase parts of it, cut out with auto select, and set the colour behind it" onClick={() => setTools((v) => !v)}>
+              {tools ? 'Hide' : 'Picture tools…'}
             </button>
           </div>
         </div>
@@ -175,14 +181,16 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
                 {TOKEN_SIZES.map((s) => <option value={s.size}>{s.label}</option>)}
               </select>
             </Field>
+          </div>
+          <RingPicker dm={client.isDM} value={ring} onChange={setRing} />
+          <details><summary>Advanced</summary>
             <Field label="Shape">
               <select value={shape} onChange={(e) => setShape((e.target as HTMLSelectElement).value as TokenShape)}>
                 <option value="circle">Circle</option><option value="square">Square</option><option value="none">No frame (transparent art)</option>
               </select>
             </Field>
-            <Field label="Ring"><input type="color" value={ring} onInput={(e) => setRing((e.target as HTMLInputElement).value)} /></Field>
-          </div>
-          {tools && <SliderField label="Ring thickness" value={Math.round(ringW * 100)} min={0} max={20} step={1} unit="%" onInput={(v) => setRingW(v / 100)} />}
+            <SliderField label="Ring thickness" value={Math.round(ringW * 100)} min={0} max={20} step={1} unit="%" onInput={v => setRingW(v / 100)} />
+          </details>
         </div>
       </div>
       {client.isDM && (
@@ -624,7 +632,7 @@ export function LibraryModal(props: { client: TableClient; onClose: () => void; 
         </>
       )}
       {tab !== 'saved' && <div class="row wrap">
-        <FilePick label={busy ? 'Uploading…' : 'Upload picture…'} onFile={upload} />
+        <FilePick disabled={busy} label={busy ? 'Uploading…' : 'Upload picture…'} onFile={upload} />
       </div>}
       {tab !== 'saved' && items.length > 6 && <LibrarySearch value={query} onChange={setQuery} shown={filterLibrary(items, query).length} total={items.length} />}
       {tab !== 'saved' && items.length === 0 && <p class="muted">{client.backend.kind === 'mock' ? 'Nothing here. In demo mode the library is not kept.' : 'Nothing here yet. Your library is saved to your Google account, so it follows you to any device.'}</p>}
@@ -835,55 +843,6 @@ export function GridDialog(props: { shape?: GridShape; onApply: (cols: number, r
           </div>
         </>
       )}
-    </Modal>
-  );
-}
-
-// ================================================================== claim a token
-export function ClaimModal(props: { client: TableClient; onClose: () => void; onNewToken: () => void; onBring?: (entry: SavedToken) => void }) {
-  const { client } = props;
-  useClient(client);
-  const free = [...(client.scene?.tokens.values() ?? [])].filter((t) => client.canDo('claim', t));
-  const mine = client.myTokens();
-  return (
-    <Modal title={mine.length ? 'Your tokens' : 'Pick your character'} onClose={props.onClose} width={520}
-      footer={<><button class="btn" onClick={props.onClose}>{mine.length ? 'Done' : "I'm just watching"}</button><button class="btn primary" onClick={props.onNewToken}>Make a new token</button></>}>
-      {mine.length > 0 && (
-        <>
-          <div class="field-label">You control</div>
-          <ul class="list">
-            {mine.map((t) => {
-              const saved = !!t.cid && client.tokenLib.some((e) => e.id === t.cid);
-              return (
-                <li key={t.id}>
-                  <span class="grow">{t.name || 'Unnamed token'}{saved && <span class="badge" title="Kept in your characters"> saved</span>}</span>
-                  <button class="btn small" title={saved ? 'Update what is saved about it' : 'Keep it: its look and conditions follow you to every scene'} onClick={() => void saveTokensToLibrary(client, [t.id])}>{saved ? 'Update saved' : 'Save as my character'}</button>
-                  <button class="btn small" title="Stop controlling it, so someone else can take it" onClick={() => void client.updateToken(t.id, { ownerUid: null })}>Release</button>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-      {/* characters you saved come first when you have some; a new player sees the tokens they can pick straight away */}
-      {client.tokenLib.length > 0 && (
-        <>
-          <div class="field-label">Your characters</div>
-          <SavedTokenGrid client={client} empty=""
-            action={(e) => (mine.some((t) => t.cid === e.id) ? 'Here already' : 'Bring here')} disabled={(e) => mine.some((t) => t.cid === e.id)}
-            onAction={(e) => { props.onBring?.(e); props.onClose(); }} />
-        </>
-      )}
-      <div class="field-label">{free.length ? 'Tokens you can take on this map' : 'No tokens to take right now'}</div>
-      <div class="thumbs big">
-        {free.map((t) => (
-          <button key={t.id} class="lib-item" onClick={() => { void client.updateToken(t.id, { ownerUid: client.uid }); toast(`You now control ${t.name || 'that token'}`, 'ok'); props.onClose(); }}>
-            {t.img ? <img src={t.img} alt="" /> : <div class="ph">{(t.name || '?').charAt(0).toUpperCase()}</div>}
-            <div class="lib-name">{t.name || 'Unnamed'}</div>
-          </button>
-        ))}
-      </div>
-      {client.tokenLib.length === 0 && <p class="muted small">Press “Save as my character” on a token of yours and it can follow you to every scene.</p>}
     </Modal>
   );
 }

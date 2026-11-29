@@ -9,6 +9,7 @@ export const P = {
   userTokenLib: (uid: string) => `users/${uid}/tokenLib`,
   /** a player's saved characters live with the table, under their identity (`rid`), not in their browser */
   tableChars: (tid: string, rid: string) => `tables/${tid}/chars/${rid}`,
+  tokenMaps: (tid: string, uid: string) => `tables/${tid}/tokenMaps/${uid}`,
   dmChars: (tid: string) => `tables/${tid}/dm/chars`,
   userSetting: (uid: string, key: string) => `users/${uid}/settings/${key}`,
   imageCleanup: (uid: string, kind: string) => `users/${uid}/imageCleanup/${kind}`,

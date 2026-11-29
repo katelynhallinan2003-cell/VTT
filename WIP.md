@@ -349,3 +349,7 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#225 Settings copy and Effects** (added 2026-11-29, completed 2026-11-29). Trim player and GM settings and remove the Effects camera preference.
 - [x] **#226 Role-aware shortcuts** (added 2026-11-29, completed 2026-11-29). List available tools and GM commands according to role and permissions.
 - [x] **#227 Token chooser on arrival** (added 2026-11-29, completed 2026-11-29). Check the current map’s tokens before offering to claim one.
+- [x] **#228 One assigned-token menu with release** (completed 2026-11-29). Players see one framed roster and can release assigned map copies.
+- [x] **#229 Paste images into picture inputs** (completed 2026-11-29). Picture uploads accept clipboard images.
+- [x] **#230 Ring presets and advanced token appearance** (completed 2026-11-29). Role-specific ring colours, a Hide button and advanced shape controls shipped.
+- [x] **#231 Choose a token placement on shared ground or ask the GM** (completed 2026-11-29). Players click shared revealed ground or wait for the GM to choose a spot.

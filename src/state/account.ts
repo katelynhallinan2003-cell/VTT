@@ -66,6 +66,7 @@ export async function deleteTable(backend: Backend, uid: string, tid: string): P
   const wipe: Record<string, null> = {
     [P.meta(tid)]: null,
     [P.settings(tid)]: null,
+    [P.table(tid) + '/tokenMaps']: null,
     [P.handouts(tid)]: null,
     [`${P.table(tid)}/upload`]: null,
     [`${P.table(tid)}/dm`]: null,

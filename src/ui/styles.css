@@ -764,3 +764,15 @@ textarea:not(.text-editor):focus { border-color: var(--accent); }
 .fog-player label span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fog-player .icon-btn { flex: none; }
 .fog-player .icon-btn.on { color: var(--accent); }
+
+.btn.picture-hide { color:#fff; background:#386ba5; border-color:#386ba5; }
+.ring-chip { display:inline-block; width:.85em; height:.85em; border-radius:50%; margin-right:.4em; border:1px solid var(--border); }
+.ring-custom { display:flex; align-items:center; gap:6px; margin-top:5px; font-size:.85rem; }
+.ring-picker button[aria-pressed="true"] { outline:2px solid var(--accent); }
+
+.assigned-face { position:relative; overflow:hidden; display:inline-grid; place-items:center; width:64px; height:64px; flex:none; color:white; font-weight:700; font-size:28px; }
+.assigned-face img { position:absolute; max-width:none; transform:translate(-50%,-50%); }
+.assigned-ring { position:absolute; inset:0; border-style:solid; border-radius:inherit; box-sizing:border-box; }
+.assigned-row { flex-wrap:wrap; }
+
+.spawn-prompt { position:absolute; top:70px; left:50%; transform:translateX(-50%); z-index:41; max-width:min(650px,90%); width:max-content; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text); display:flex; align-items:center; gap:10px; box-shadow:0 3px 14px #0004; }

@@ -91,7 +91,7 @@ function FileButton(props: { label: string; accept?: string; onFile: (f: File) =
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input ref={ref} type="file" accept={props.accept ?? 'image/*'} hidden
+      <input ref={ref} type="file" disabled={props.disabled} accept={props.accept ?? 'image/*'} hidden
         onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) props.onFile(f); (e.target as HTMLInputElement).value = ''; }} />
       <button class="btn small" disabled={props.disabled} onClick={() => ref.current?.click()}>{props.label}</button>
     </>
@@ -147,11 +147,8 @@ export function TokenTag(props: { client: TableClient; ui: UiState; onEdit: (ids
       {!client.isDM && !multi && client.canDo('claim', t0) && (
         <button class="btn small" onClick={() => void client.updateToken(t0.id, { ownerUid: client.uid })}>Take control</button>
       )}
-      {editable && !lights && (client.isDM || tokens.every((t) => t.ownerUid === client.uid)) && (
-        <button class="btn small" title={client.isDM ? 'Keep this token, with all its settings, in your library to drop into any scene later' : 'Keep this character: its look and conditions follow you to every scene'}
-          onClick={() => void saveTokensToLibrary(client, ids)}>
-          {client.isDM ? 'Save to library' : !multi && t0.cid && client.tokenLib.some((e) => e.id === t0.cid) ? 'Update saved' : 'Save character'}
-        </button>
+      {editable && !lights && client.isDM && (
+        <button class="btn small" onClick={() => void saveTokensToLibrary(client, ids)}>Save to library</button>
       )}
       {editable && !lights && (
         <button class="btn small" title="Poisoned, blessed, or anything you make up: with or without a timer" onClick={() => props.onEffects(ids)}>

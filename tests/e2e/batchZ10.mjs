@@ -40,7 +40,8 @@ const aria = await pl.evaluate(() => window.__vtt.client.addToken({ x: 175, y: 1
 await sleep(600);
 await pl.evaluate((id) => window.__vtt.ui.select([id]), aria);
 await sleep(300);
-await pl.getByRole('button', { name: 'Save character' }).click();
+// Seed a saved record from a pre-roster table to exercise returning-player compatibility.
+await pl.evaluate(id => window.__vtt.client.saveTokenToLibrary(id), aria);
 await sleep(700);
 const uid1 = await pl.evaluate(() => window.__vtt.client.uid);
 check('the character is kept with the table, under her identity', (await pl.evaluate((t) => window.__vtt.client.libPath === `tables/${t}/chars/${window.__vtt.client.uid}`, tid)) && (await pl.evaluate(() => window.__vtt.client.tokenLib.length)) === 1);

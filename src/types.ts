@@ -402,7 +402,9 @@ export interface TableSettings {
   preset: PermPreset;
 }
 
+export interface PlacementRequest { id: string; sid: string; answer?: Vec | 'declined' }
 export interface Player {
+  placement?: PlacementRequest;
   uid: string;
   name: string;
   color: string;

@@ -40,6 +40,7 @@ export interface Backend {
   newKey(): string;
 
   listen(path: string, cb: (value: any | null) => void, onError?: (e: Error) => void): Unsub;
+  listenOwnedTokens(path: string, uid: string, cb: (rows: Record<string, any>) => void, onError?: (e: Error) => void): Unsub;
   listenChildren(path: string, handlers: ChildHandlers, onError?: (e: Error) => void): Unsub;
 
   /** Best-effort: write `value` at `path` when this client disconnects. */

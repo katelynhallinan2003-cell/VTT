@@ -14,7 +14,7 @@ import type { AuthUser, LibraryItem, Rect, Token, Vec } from '../types';
 import { PlayerCardModal } from './playerCard';
 import { HandoutsModal } from './handouts';
 import { Toasts, copyText, toast, useClient, useTheme, useUi } from './common';
-import { AddMapModal, AddTokenModal, ClaimModal, GridDialog, LibraryModal, NewFolderModal, NewSceneModal, ScenesModal, SettingsModal, type SettingsTab } from './modals';
+import { AddMapModal, AddTokenModal, GridDialog, LibraryModal, NewFolderModal, NewSceneModal, ScenesModal, SettingsModal, type SettingsTab } from './modals';
 import { SceneBar } from './sceneBar';
 import { saveTokensToLibrary } from './tokenLib';
 import { droppedImage } from './uploads';
@@ -25,6 +25,8 @@ import { DetectWallsModal } from './detectWalls';
 import { DrawFlyout, DrawInspector, HeightFlyout, RulerFlyout, TemplateFlyout, TestMoveBar, TextEditor, WallFlyout } from './drawTools';
 import { AdvancedFog, FogPlayers, Dock, Rail, TokenTag } from './panels';
 import { InitPopup, InitStrip } from './initiative';
+import { AssignedTokens, type AssignedPiece } from './assignedTokens';
+import { TokenPlacement, type PlacementDraft } from './tokenPlacement';
 import { EffectsWindow } from './effects';
 import { TokenEditorModal } from './tokenEditor';
 
@@ -89,6 +91,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
   const [board, setBoard] = useState<Board | null>(null);
   const boardRef = useRef<Board | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
+  const [placement,setPlacement] = useState<PlacementDraft | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; tokenId: string | null; world: Vec } | null>(null);
   /** the tokens whose Effects window is open (it floats over the board, so it is not a modal) */
   const [fxWin, setFxWin] = useState<string[] | null>(null);
@@ -205,7 +208,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
     }
     if (checkedEntry.current === scene || modal) return;
     checkedEntry.current = scene;
-    if (client.canDo('create') || [...scene.tokens.values()].some(t => client.canDo('claim', t))) {
+    if (client.canDo('create')) {
       setModal({ kind: 'claim', autoScene: scene.id });
     }
   }, [client.rev, modal]);
@@ -225,7 +228,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || modalRef.current) return;
       if (e.key === '?') { e.preventDefault(); setModal({ kind: 'settings', tab: 'keys' }); }
-      if (e.key.toLowerCase() === 't' && client.canDo('create')) openAddToken();
+      if (e.key.toLowerCase() === 't' && client.canDo('create')) openTokenMenu();
       if (e.key.toLowerCase() === 'e') {
         const ids = [...ui.data.selection].filter((id) => { const t = client.scene?.tokens.get(id); return t && client.canDo('edit', t); });
         if (ids.length) { e.preventDefault(); setModal({ kind: 'editToken', ids }); }
@@ -236,6 +239,15 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
   }, [client, board]);
 
   function viewCenter(): Vec { return boardRef.current?.viewCenterWorld() ?? { x: 500, y: 500 }; }
+  function placePlayerToken(token:Partial<Token>, source?:AssignedPiece) {
+    if (!client.sceneIsActive || !client.canDo('create')) { toast('You cannot add a token on this map.','error'); return; }
+    setPlacement({id:client.backend.newKey(),sid:client.viewSceneId!,token,source});
+    setModal(null);
+  }
+  function openTokenMenu() {
+    if (client.isDM) openAddToken();
+    else setModal({kind:'claim'});
+  }
   function openAddToken(at?: Vec, file?: File | null) { setModal({ kind: 'addToken', at: at ?? viewCenter(), file }); }
 
   // ---- drag & drop a picture onto the page: the map of a first scene while the table is still empty, a new token after that
@@ -320,7 +332,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
       const lightsOnly = toks.every((t) => isLightMark(t));
       if (toks.every((t) => client.canDo('edit', t))) menuItems.push({ label: lightsOnly ? 'Edit light…' : 'Edit token…', onClick: () => setModal({ kind: 'editToken', ids }) });
       if (!lightsOnly && toks.every((t) => client.canDo('edit', t))) menuItems.push({ label: 'Effects…', onClick: () => setFxWin(ids) });
-      if (!lightsOnly && (client.isDM || toks.every((t) => t.ownerUid === client.uid))) menuItems.push({ label: client.isDM ? 'Save to library' : 'Save as my character', onClick: () => void saveTokensToLibrary(client, ids) });
+      if (!lightsOnly && client.isDM) menuItems.push({ label: 'Save to library', onClick: () => void saveTokensToLibrary(client, ids) });
       if (client.canDo('create')) menuItems.push({ label: 'Duplicate', onClick: () => void client.duplicateTokens(ids, client.gridAt(menuToken).cell).then((n) => ui.select(n)) });
       if (!lightsOnly && toks.every((t) => client.canDo('edit', t))) {
         menuItems.push({ label: 'Bring to front', onClick: () => void client.bringToFront(ids) });
@@ -335,7 +347,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
         if (toks.some((t) => t.ownerUid)) menuItems.push({ label: 'Unassign', onClick: () => void client.updateTokens(ids, { ownerUid: null, gmOnly:true }) });
       } else {
         if (client.canDo('claim', menuToken)) menuItems.push({ label: 'Take control', onClick: () => void client.updateToken(menuToken.id, { ownerUid: client.uid }) });
-        if (menuToken.ownerUid === client.uid) menuItems.push({ label: 'Release control', onClick: () => void client.updateToken(menuToken.id, { ownerUid: null }) });
+        if (menuToken.ownerUid === client.uid) menuItems.push({ label: 'Release', danger: true, onClick: () => void client.releaseAssignedToken(scene!.id,menuToken).catch(e => toast(e.message,'error')) });
       }
       if (toks.every((t) => client.canDo('delete', t))) menuItems.push({ label: 'Delete', danger: true, onClick: () => { void client.removeTokens(ids); ui.select([]); } });
     } else {
@@ -362,12 +374,13 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
   return (
     <div class="table-root" data-corner-chip={client.isDM && !live && client.viewSceneId ? '' : undefined} onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <div class="board-host" ref={hostRef} />
+      <TokenPlacement client={client} board={board} draft={placement} onEnd={()=>setPlacement(null)} onCreated={id=>ui.select([id])} />
 
       {/* ---------------- left toolbar */}
       <nav class="toolbar" aria-label="Board tools">
         <ToolBtn icon="select" label="Select / move" hotkey="V" on={d.tool === 'select'} onClick={() => ui.set({ tool: 'select' })} />
         <ToolBtn icon="ruler" label="Ruler" hotkey="R" on={d.tool === 'ruler'} disabled={!client.canDo('measure')} onClick={() => ui.set({ tool: d.tool === 'ruler' ? 'select' : 'ruler' })} />
-        <ToolBtn icon="token" label="Add token" hotkey="T" onClick={() => client.canDo('create') ? openAddToken() : toast('You are not allowed to add tokens.', 'error')} />
+        <ToolBtn icon="token" label="Add token" hotkey="T" onClick={() => client.canDo('create') ? openTokenMenu() : toast('You are not allowed to add tokens.', 'error')} />
         <div class="tool-sep" role="separator" />
         <ToolBtn icon="draw" label="Draw and write" hotkey="P" on={d.tool === 'draw'} disabled={!client.canDo('draw')} onClick={() => ui.set({ tool: d.tool === 'draw' ? 'select' : 'draw' })} />
         <ToolBtn icon="template" label="Spell templates" hotkey="C" on={d.tool === 'template'} disabled={!client.canDo('template')} onClick={() => ui.set({ tool: d.tool === 'template' ? 'select' : 'template' })} />
@@ -441,7 +454,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
         )}
       </header>
       <header class="pill pill-right">
-        {!client.isDM && <button class="btn small" onClick={() => setModal({ kind: 'claim' })}>My token</button>}
+        {!client.isDM && <button class="btn small" onClick={() => setModal({ kind: 'claim' })}>My tokens</button>}
         {client.isDM && <button class="btn small" onClick={() => setModal({ kind: 'library' })}>Library</button>}
         {(client.isDM || client.handoutList().length > 0) && (
           <button class="btn small" title={client.isDM ? 'Pictures and words to put in front of your players' : 'What the DM has shown you'} onClick={() => setModal({ kind: 'handouts' })}>
@@ -517,7 +530,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
       {fxWin && <EffectsWindow key={fxWin.join(',')} client={client} ui={ui} board={board} ids={fxWin} onClose={() => setFxWin(null)} />}
 
       {/* ---------------- modals */}
-      {modal?.kind === 'addToken' && <AddTokenModal client={client} at={modal.at} initialFile={modal.file} onClose={() => setModal(null)} onCreated={(id) => ui.select([id])} />}
+      {modal?.kind === 'addToken' && <AddTokenModal onPlace={placePlayerToken} client={client} at={modal.at} initialFile={modal.file} onClose={() => setModal(null)} onCreated={(id) => ui.select([id])} />}
       {modal?.kind === 'newScene' && <NewSceneModal client={client} initialFile={modal.file} startBlank={modal.blank} folder={['all', 'none'].includes(d.sceneFolder) ? null : d.sceneFolder} onClose={() => setModal(null)} onCreated={() => ui.set({ dockTab: 'scene' })} />}
       {modal?.kind === 'newFolder' && <NewFolderModal client={client} onClose={() => setModal(null)} onCreated={(id) => ui.set({ sceneFolder: id })} />}
       {modal?.kind === 'autoLights' && <AutoLightsModal client={client} board={board} onClose={() => setModal(null)} />}
@@ -532,7 +545,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
       {modal?.kind === 'editToken' && <TokenEditorModal client={client} ids={modal.ids} onClose={() => setModal(null)} />}
       {modal?.kind === 'handouts' && <HandoutsModal key={modal.openId ?? 'list'} client={client} openId={modal.openId ?? null} onClose={() => setModal(null)} />}
       {popup && <HandoutsModal key={'popup-' + popup} client={client} openId={popup} onClose={() => setPopup(null)} />}
-      {modal?.kind === 'claim' && <ClaimModal client={client} onClose={() => setModal(null)} onNewToken={() => openAddToken()} onBring={(e) => void addSavedToken(e)} />}
+      {modal?.kind === 'claim' && <AssignedTokens key={scene?.id} client={client} onClose={() => setModal(null)} onNew={() => openAddToken()} onBring={p => placePlayerToken(p.token,p)} />}
       {modal?.kind === 'grid' && modal.sceneId === scene?.id && (
         <GridDialog shape={client.grid.shape} onCancel={() => { setModal(null); ui.set({ tool: 'select' }); }}
           onApply={(cols, rows) => {

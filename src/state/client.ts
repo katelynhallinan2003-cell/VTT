@@ -5,7 +5,7 @@ import type { Backend, Unsub } from '../backend/types';
 import { SERVER_TS } from '../backend/types';
 import {
   drawingToWire, handoutToWire, initPubToWire, initToWire, normalizeDrawing, normalizeFogOp, normalizeHandout, normalizeInit, normalizeInitPub, normalizeLive, normalizeMeta, tokenCoordinate,
-  normalizeLibraryItem, normalizePlayer, normalizeSceneMeta, normalizeSettings, normalizeToken, stripUndefined, tokenToWire, viaToWire, MAX_ROUTE_CORNERS, DEFAULT_GRID, DEFAULT_BG, DM_COLOR, MAX_EXTRA_MAPS, mapsToWire,
+  normalizeLibraryItem, normalizePlayer, normalizeSceneMeta, normalizeSettings, normalizeToken, stripUndefined, tokenToWire, viaToWire, MAX_ROUTE_CORNERS, PLAYER_TOKEN_PURPLE, DEFAULT_GRID, DEFAULT_BG, DM_COLOR, MAX_EXTRA_MAPS, mapsToWire,
 } from '../core/model';
 import { gridAtPoint, mapCell, ownGrids, type MapGrid } from '../core/mapgrids';
 import { BLANK_BG, BLANK_COLS, BLANK_MAP, BLANK_ROWS, blankSpot, clampSquares, isBlankMap, isBlankPage } from '../core/blankgrid';
@@ -40,6 +40,7 @@ export interface SceneState {
   id: string;
   loaded: boolean;
   tokensReady: boolean;
+  fogReady: boolean;
   meta: SceneMeta | null;
   tokens: Map<string, Token>;
   tokensRev: number;
@@ -405,14 +406,35 @@ export class TableClient {
       const updates: Record<string, unknown> = {};
       for (const sc of this.sceneIndex) {
         const toks = await this.backend.get(P.sceneTokens(this.tableId, sc.id)).catch(() => null);
-        for (const [tid, v] of Object.entries<any>(toks ?? {})) if (v && gone.has(v.ownerUid)) updates[`${P.sceneTokens(this.tableId, sc.id)}/${tid}/ownerUid`] = keep.uid;
+        for (const [tid, v] of Object.entries<any>(toks ?? {})) if (v && gone.has(v.ownerUid)) {
+          updates[`${P.sceneTokens(this.tableId, sc.id)}/${tid}/ownerUid`] = keep.uid;
+          updates[P.tokenMaps(this.tableId, keep.uid) + '/' + sc.id] = true;
+        }
       }
       for (const u of gone) updates[P.player(this.tableId, u)] = null;
       await this.backend.update(updates).catch(this.fail('merge a returning player'));
     }
   }
 
+  // Older boards have no ownership index. Read only token records once per scene to discover their owners.
+  private indexedMaps = new Set<string>();
+  private indexAssignedMap(sid: string) {
+    if (!this.isDM || this.indexedMaps.has(sid)) return;
+    this.indexedMaps.add(sid);
+    const marker = P.table(this.tableId) + '/dm/tokenMapsIndexed/' + sid;
+    void (async () => {
+      if (await this.backend.get(marker)) return;
+      const rows = await this.backend.get(P.sceneTokens(this.tableId, sid));
+      const updates: Record<string, boolean> = { [marker]: true };
+      for (const t of Object.values<any>(rows ?? {})) {
+        if (typeof t?.ownerUid === 'string' && t.ownerUid && !/[.#$/\[\]]/.test(t.ownerUid)) updates[P.tokenMaps(this.tableId, t.ownerUid) + '/' + sid] = true;
+      }
+      await this.backend.update(updates);
+    })().catch(e => { this.indexedMaps.delete(sid); this.fail('index assigned tokens')(e); });
+  }
+
   private setIndex(id: string, v: any) {
+    this.indexAssignedMap(id);
     const entry: SceneIndexEntry = { id, name: typeof v?.name === 'string' ? v.name : 'Scene', order: Number(v?.order) || 0, folder: typeof v?.folder === 'string' && v.folder ? v.folder : null };
     this.sceneIndex = [...this.sceneIndex.filter((s) => s.id !== id), entry].sort((a, b) => a.order - b.order);
     // DM with nothing open yet: open the scene they were on, or the active scene, or the first scene
@@ -463,7 +485,7 @@ export class TableClient {
     if (!sid) { this.scene = null; this.bump(); return; }
 
     const s: SceneState = {
-      id: sid, loaded: false, tokensReady: false, meta: null, tokens: new Map(), tokensRev: 0,
+      id: sid, loaded: false, tokensReady: false, fogReady: false, meta: null, tokens: new Map(), tokensRev: 0,
       fogOps: new Map(), fogRev: 0, walls: new Map(), wallRev: 0, draws: new Map(), drawRev: 0, live: new Map(), liveRev: 0,
       init: emptyInit(), initPub: null, initRev: 0, hpDm: new Map(), metaRev: 0,
     };
@@ -555,6 +577,7 @@ export class TableClient {
     };
     this.sceneUnsubs.push(b.listenChildren(P.sceneFog(tid, sid), {
       added: fogSet, changed: fogSet,
+      ready: () => { if (live()) { s.fogReady = true; this.bump(); } },
       removed: (k) => { if (live()) { s.fogOps.delete(k); s.fogRev++; this.bump(); } },
     }, sceneFail('fog')));
 
@@ -781,6 +804,33 @@ export class TableClient {
   }
 
   // ---------------------------------------------------------------- tokens
+  async ownedTokensOnMap(sid: string): Promise<Record<string, any>> {
+    return new Promise((resolve,reject) => {
+      const off = this.backend.listenOwnedTokens(P.sceneTokens(this.tableId,sid),this.uid,
+        rows => { queueMicrotask(() => off()); resolve(rows); },
+        error => { queueMicrotask(() => off()); reject(error); });
+    });
+  }
+
+  async releaseAssignedToken(sid: string, token: Token): Promise<void> {
+    if (token.ownerUid !== this.uid) return;
+    const key = token.cid ?? token.id;
+    const flags = await this.backend.get(P.tokenMaps(this.tableId,this.uid));
+    const scenes = new Set([sid, ...Object.keys(flags ?? {})]);
+    const updates: Record<string, unknown> = {};
+    await Promise.all([...scenes].map(async sceneId => {
+      const rows = await this.ownedTokensOnMap(sceneId);
+      for (const [id, raw] of Object.entries(rows)) {
+        if (raw.ownerUid !== this.uid || (raw.cid ?? id) !== key) continue;
+        const path = P.sceneToken(this.tableId,sceneId,id);
+        updates[path+'/ownerUid'] = null;
+        updates[path+'/gmOnly'] = true;
+      }
+    }));
+    if (this.tokenLib.some(entry => entry.id === key)) updates[this.libPath+'/'+key] = null;
+    if (Object.keys(updates).length) await this.backend.update(updates);
+  }
+
   private hpPath(id: string) { return P.dmSceneHpOf(this.tableId, this.viewSceneId!, id); }
   /** Overlay the DM-only hit points on a token read from the public part of the database. */
   private withHp(s: SceneState, t: Token): Token {
@@ -796,8 +846,11 @@ export class TableClient {
     const hidden = this.isDM && !!partial.hidden;
     const token = normalizeToken(id, { ...partial, z }, hidden);
     if (!this.isDM) { token.gmOnly = undefined; token.ownerUid = this.uid; token.hp = token.maxHp = null; token.tempHp = 0; } // players may only create tokens they own, and never set hit points
+    if (!this.isDM && !partial.ring) token.ring = PLAYER_TOKEN_PURPLE;
+    if (token.ownerUid && !token.cid) token.cid = id;
     Object.assign(token, publicHp(token.hpShow, token.hp, token.maxHp));
     const updates: Record<string, any> = { [this.tokenPath(token)]: tokenToWire(token) };
+    if (token.ownerUid && !hidden) updates[P.tokenMaps(this.tableId, token.ownerUid) + '/' + sid] = true;
     if (token.hp != null && token.maxHp != null) updates[this.hpPath(id)] = hpWire(token.hp, token.maxHp, token.tempHp);
     await this.backend.update(updates);
     if (opts.record !== false) this.recordCreated([token], 'Add token');
@@ -823,6 +876,10 @@ export class TableClient {
       const token = normalizeToken(id, { ...p, z: ++z }, this.isDM && !!p.hidden);
       if (!this.isDM) { token.ownerUid=this.uid; token.gmOnly=undefined; token.hp=token.maxHp=null; token.tempHp=0; }
       Object.assign(token, publicHp(token.hpShow, token.hp, token.maxHp));
+      if (token.ownerUid) {
+        token.cid ??= id;
+        if (!token.hidden) updates[P.tokenMaps(this.tableId, token.ownerUid) + '/' + sid] = true;
+      }
       updates[this.tokenPath(token)] = tokenToWire(token);
       if (token.hp != null && token.maxHp != null) updates[this.hpPath(id)] = hpWire(token.hp, token.maxHp, token.tempHp);
       made.push(token);
@@ -836,6 +893,7 @@ export class TableClient {
   async restoreTokens(tokens: Token[]): Promise<void> {
     const updates: Record<string, any> = {};
     for (const t of tokens) {
+      if (t.ownerUid && !t.hidden) updates[P.tokenMaps(this.tableId,t.ownerUid) + '/' + this.viewSceneId] = true;
       updates[this.tokenPath(t)] = tokenToWire(t);
       if (this.isDM && t.hp != null && t.maxHp != null) updates[this.hpPath(t.id)] = hpWire(t.hp, t.maxHp, t.tempHp);
     }
@@ -864,6 +922,7 @@ export class TableClient {
     if (!this.isDM && (cur.gmOnly || 'gmOnly' in patch)) return;
     // Reassignment through a menu or a restored edit releases the explicit Nobody state.
     if (this.isDM && 'ownerUid' in patch && cur.gmOnly && !('gmOnly' in patch)) patch = {...patch, gmOnly:false};
+    if (patch.ownerUid && !cur.cid && !patch.cid) patch = {...patch, cid:id};
     const nextAll: Token = { ...cur, ...patch, id: cur.id };
     const hideChange = patch.hidden !== undefined && patch.hidden !== cur.hidden;
     // a token that has to change place (hidden or revealed, or turned into or out of a light) is rewritten whole
@@ -873,12 +932,14 @@ export class TableClient {
       await this.backend.update({
         [this.tokenPath(cur)]: null,
         [this.tokenPath(next)]: tokenToWire(next),
+        ...(!next.hidden && next.ownerUid ? { [P.tokenMaps(this.tableId, next.ownerUid) + '/' + this.viewSceneId]: true } : {}),
       });
       return;
     }
     if (hideChange && !this.isDM) return;
     const base = this.tokenPath(cur);
     const updates: Record<string, any> = {};
+    if (patch.ownerUid && !nextAll.hidden) updates[P.tokenMaps(this.tableId, patch.ownerUid) + '/' + this.viewSceneId] = true;
     for (const [k, v] of Object.entries(patch)) {
       if (k === 'id' || k === 'hidden' || k === 'hp' || k === 'maxHp' || k === 'tempHp' || k === 'hpPct' || k === 'hpNow' || k === 'hpCap') continue;
       updates[`${base}/${k}`] = k === 'fx' ? fxToWire((v as Effect[] | undefined) ?? []) : k === 'initBonus' ? (v ? v : null) : v === undefined ? null : v;
@@ -978,7 +1039,7 @@ export class TableClient {
       let y = t.y + offsetPx;
       // a diagonal step of one square lands between hexes, so put it on the nearest one
       { const gg = this.gridAt({ x, y }); if (gg.snap && isHex(gg)) ({ x, y } = snapTokenCenter(gg, t.size, { x, y })); }
-      const nid = await this.addToken({ ...rest, name, x, y, ownerUid: this.isDM ? null : this.uid }, { record: false });
+      const nid = await this.addToken({ ...rest, cid:null, name, x, y, ownerUid: this.isDM ? null : this.uid }, { record: false });
       out.push(nid);
       const made1 = this.scene?.tokens.get(nid);
       if (made1) made.push(made1);
@@ -1012,7 +1073,7 @@ export class TableClient {
     const copies = list.map(t => {
       const base = baseName(t), count = (counts.get(base) ?? 0)+1;
       counts.set(base,count);
-      return {...t,name:base ? `${base} ${count}` : '',x:at.x+t.x-cx,y:at.y+t.y-cy};
+      return {...t,cid:null,name:base ? `${base} ${count}` : '',x:at.x+t.x-cx,y:at.y+t.y-cy};
     });
     return this.writeNewTokens(copies, copies.length > 1 ? 'Paste tokens' : 'Paste token');
   }
@@ -2031,11 +2092,13 @@ export class TableClient {
     let n = 0;
     for (const [id, v] of Object.entries<any>(src ?? {})) {
       if (!v || typeof v.ownerUid !== 'string') continue;
-      const cid = typeof v.cid === 'string' && v.cid ? v.cid : this.backend.newKey();
+      const cid = typeof v.cid === 'string' && v.cid ? v.cid : id;
       if (there.has(keyOf({ ...v, cid })) || there.has(keyOf(v))) continue;
       const nid = this.backend.newKey();
       const size = Math.max(0.25, Number(v.size) || 1);
       updates[P.sceneToken(tid, toSid, nid)] = { ...v, cid, x: Math.round(x), y: Math.round(y), z: ++z, locked: undefined };
+      updates[P.tokenMaps(tid, v.ownerUid) + '/' + toSid] = true;
+      updates[P.tokenMaps(tid, v.ownerUid) + '/' + fromSid] = true;
       if (!v.cid) updates[`${P.sceneToken(tid, fromSid, id)}/cid`] = cid; // the same character from now on
       if (hp?.[id]) updates[P.dmSceneHpOf(tid, toSid, nid)] = hp[id];
       x += cell * size;

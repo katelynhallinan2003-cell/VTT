@@ -4218,6 +4218,7 @@ export class Board {
 
   private onKeyDown(e: KeyboardEvent) {
     const el = e.target as HTMLElement | null;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && (document.querySelector('.modal') || el?.closest('.dock, .rail-tab.on'))) return;
     // typing into a field is not a shortcut, but a ticked checkbox or a clicked button should not eat them
     if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
     if (el && el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'color', 'file'].includes((el as HTMLInputElement).type)) return;

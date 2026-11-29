@@ -51,7 +51,7 @@ await pl.goto(`${BASE}#/t/${tid}`);
 await pl.getByPlaceholder('e.g. Aria').fill('Aria');
 await pl.getByRole('button', { name: 'Join table' }).click();
 await pl.waitForSelector('.board-host canvas');
-await pl.getByRole('heading', { name: 'Pick your character' }).waitFor();
+await pl.getByRole('heading', { name: 'Your tokens' }).waitFor();
 check('entering the first map without a token offers the chooser', true);
 await pl.keyboard.press('Escape');
 await pl.keyboard.press('?');
@@ -60,21 +60,40 @@ await shortcuts.waitFor();
 check('player shortcuts omit GM actions', !/Teleport|initiative|player view|fog|walls/i.test(await shortcuts.innerText()));
 check('player shortcuts include permitted tools', /draw and write/.test(await shortcuts.innerText()));
 await pl.keyboard.press('Escape');
-const aria = await pl.evaluate(() => window.__vtt.client.addToken({ x: 175, y: 175, name: 'Aria', size: 1 }));
-await sleep(600);
-await pl.evaluate((id) => window.__vtt.ui.select([id]), aria);
-await sleep(300);
-check('the player gets a Save character button on their own token', (await pl.getByRole('button', { name: 'Save character' }).count()) === 1);
-check('and the DM does not get one for it that says character', (await pl.getByRole('button', { name: 'Save to library' }).count()) === 0);
-await pl.getByRole('button', { name: 'Save character' }).click();
-await sleep(700);
-const cid = await pl.evaluate((id) => window.__vtt.client.scene.tokens.get(id).cid, aria);
-check('it is saved and the token knows which character it is', !!cid && (await pl.evaluate(() => window.__vtt.client.tokenLib.length)) === 1);
-check('the button now says Update saved', (await pl.getByRole('button', { name: 'Update saved' }).count()) === 1);
-await pl.getByRole('button', { name: 'My token' }).click();
-await pl.locator('.modal').waitFor();
-await sleep(300);
-check('My token lists it under Your characters, already here', (await pl.locator('.modal [data-saved] .btn', { hasText: 'Here already' }).count()) === 1);
+async function placeAtCenter(page) {
+  const point = await page.evaluate(() => {
+    const board = window.__vtt.board;
+    const point = {x:315,y:315};
+    board.centerOn(point);
+    return board.worldToScreen(point);
+  });
+  await page.mouse.click(point.x,point.y);
+}
+await dm.evaluate(() => window.__vtt.client.resetFog('clear'));
+await pl.getByRole('button', {name:'My tokens'}).click();
+await pl.getByText('You have no assigned tokens.').waitFor();
+await pl.getByRole('button', {name:'Make a new token'}).click();
+const form=pl.locator('.modal');
+check('player sees Ally and Player and starts purple', await form.getByRole('button',{name:'Ally',exact:true}).count()===1 &&
+  await form.getByRole('button',{name:'Player',exact:true}).count()===1 && await form.getByRole('button',{name:'Hostile',exact:true}).count()===0 &&
+  await form.getByLabel('Custom ring colour').inputValue()==='#78648f');
+await pl.evaluate(async () => {
+  const canvas=document.createElement('canvas'); canvas.width=40; canvas.height=20;
+  canvas.getContext('2d').fillRect(0,0,40,20);
+  const data=new DataTransfer(); data.items.add(new File([await new Promise(resolve=>canvas.toBlob(resolve))],'Pasted.png',{type:'image/png'}));
+  document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+});
+await form.getByText('Pasted.png',{exact:true}).waitFor();
+await form.getByPlaceholder('Goblin 1').fill('Aria');
+await form.getByRole('button',{name:'Add to board'}).click();
+await pl.getByText('Click revealed ground where your token should appear.').waitFor();
+await placeAtCenter(pl);
+await pl.waitForFunction(()=>window.__vtt.client.myTokens().length===1);
+const {id:aria,cid}=await pl.evaluate(()=>window.__vtt.client.myTokens()[0]);
+await pl.getByRole('button',{name:'My tokens'}).click();
+await pl.locator('.assigned-row img').waitFor();
+check('one assigned, framed token with Release',await pl.locator('.assigned-row').count()===1 && await pl.locator('.assigned-ring').count()===1 &&
+  await form.getByRole('button',{name:'Release'}).isVisible());
 await pl.screenshot({ path: '/tmp/shots/z9-claim.png' });
 await pl.keyboard.press('Escape');
 await pl.locator('.modal').waitFor({ state: 'detached' }).catch(() => undefined);
@@ -104,9 +123,24 @@ await pl.evaluate((id) => window.__vtt.client.removeTokens([id]), campId);
 await sleep(700);
 check('she is off the map', (await pl.evaluate(() => window.__vtt.client.myTokens().length)) === 0);
 check('losing the last token after entry leaves the chooser closed', await pl.locator('.modal').count() === 0);
-await pl.getByRole('button', { name: 'My token' }).click();
-await pl.locator('.modal [data-saved] .btn', { hasText: 'Bring here' }).click();
-await sleep(2200);
+await pl.getByRole('button', { name: 'My tokens' }).click();
+await dm.evaluate(async ()=>{
+  const c=window.__vtt.client;
+  await c.resetFog('hidden');
+  await c.addFogOp({t:'rect',m:'r',p:'230,230,240,240'});
+});
+await pl.waitForFunction(()=>window.__vtt.client.scene.fogOps.size>0);
+await pl.locator('.assigned-row').getByRole('button',{name:'Add to board'}).click();
+await pl.getByText('Click revealed ground where your token should appear.').waitFor();
+const hiddenPoint=await pl.evaluate(()=>{
+  const b=window.__vtt.board, at={x:700,y:350}; b.centerOn(at); return b.worldToScreen(at);
+});
+await pl.mouse.click(hiddenPoint.x,hiddenPoint.y);
+await pl.getByText('Choose ground revealed to every player.').waitFor({timeout:3500}).catch(async e=>{throw new Error(await pl.locator('body').innerText()+' '+e.message);});
+check('a hidden click creates no token',await pl.evaluate(()=>window.__vtt.client.myTokens().length===0));
+await placeAtCenter(pl);
+await pl.waitForFunction(()=>window.__vtt.client.myTokens().length===1,undefined,{timeout:6000}).catch(async e=>{ throw new Error(await pl.locator('body').innerText()+' '+e.message); });
+await sleep(700);
 const back = await dm.evaluate(() => [...window.__vtt.client.scene.tokens.values()].map((t) => ({ name: t.name, hp: t.hp, max: t.maxHp, fx: t.fx.map((e) => e.n) })));
 check('she is back with her hit points and conditions', back.length === 1 && back[0].hp === 11 && back[0].max === 40 && back[0].fx[0] === 'Poisoned', JSON.stringify(back));
 const pct = await pl.evaluate(() => window.__vtt.client.myTokens()[0]?.hpPct);
@@ -135,13 +169,40 @@ await dm.evaluate(async () => {
   await c.createScene({ name: 'Empty map', makeActive: true });
   await c.setPermissions({ ...c.settings.perm, playersCreateTokens: true, playersDraw: false, playersTemplates: false }, 'custom');
 });
-await pl.getByRole('heading', { name: 'Pick your character' }).waitFor();
+await pl.getByRole('heading', { name: 'Your tokens' }).waitFor();
 check('entering another empty map offers the chooser again', true);
 await pl.keyboard.press('Escape');
 await pl.keyboard.press('?');
 await pl.waitForFunction(() => document.querySelector('.keys') && !window.__vtt.client.canDo('draw'));
 check('disabled player tools disappear from shortcuts', !/draw and write|spell templates|while drawing/i.test(await shortcuts.innerText()));
 await pl.keyboard.press('Escape');
+
+await dm.evaluate(()=>window.__vtt.client.openScene(window.__vtt.client.activeSceneId));
+await dm.waitForFunction(()=>window.__vtt.client.scene?.meta?.name==='Empty map');
+await dm.evaluate(async ()=>{
+  const c=window.__vtt.client;
+  await c.backend.set('tables/'+c.tableId+'/players/second-player',{name:'Bo',online:false});
+  await c.resetFog('hidden');
+  const aria=[...c.players.values()].find(p=>p.name==='Aria');
+  await c.addFogOp({t:'rect',m:'r',p:'230,230,240,240'},[c.playerIdentity(aria.uid)]);
+});
+await pl.waitForFunction(()=>window.__vtt.client.players.has('second-player') && window.__vtt.client.scene.fogOps.size>0);
+await pl.waitForFunction(()=>window.__vtt.client.scene?.meta?.fog.base==='hidden' && window.__vtt.client.scene?.meta?.fog.enabled);
+await pl.getByRole('button',{name:'My tokens'}).click();
+await pl.locator('.assigned-row').getByRole('button',{name:'Add to board'}).click();
+await dm.locator('.spawn-prompt').filter({hasText:'Aria wants to add a token'}).waitFor();
+check('a private reveal still requires a GM placement',await pl.evaluate(()=>window.__vtt.client.myTokens().length===0));
+await placeAtCenter(dm);
+await pl.waitForFunction(()=>window.__vtt.client.myTokens().length===1);
+await pl.getByRole('button',{name:'My tokens'}).click();
+await pl.getByRole('button',{name:'Release'}).click();
+await pl.getByText('You have no assigned tokens.').waitFor();
+const revoked=await dm.evaluate(async ({sid1,sid2,cid})=>{
+  const c=window.__vtt.client;
+  const copies=await Promise.all([sid1,sid2,c.activeSceneId].map(sid=>c.backend.get('tables/'+c.tableId+'/scenes/'+sid+'/tokens')));
+  return copies.every(rows=>Object.values(rows??{}).some(t=>t.cid===cid && !t.ownerUid && t.gmOnly));
+},{sid1,sid2,cid});
+check('Release revokes every linked copy across all three maps',revoked);
 
 console.log(errors.filter((e) => !/GL Driver|404|ReadPixels|GPU stall|willReadFrequently/.test(e)).join('\n') || 'no console problems');
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);

@@ -221,6 +221,10 @@ export class MockBackend implements Backend {
     return () => this.valueLs.delete(l);
   }
 
+  listenOwnedTokens(path: string, uid: string, cb: (rows: Record<string, any>) => void): Unsub {
+    return this.listen(path, rows => cb(Object.fromEntries(Object.entries<any>(rows ?? {}).filter(([, t]) => t?.ownerUid === uid))));
+  }
+
   listenChildren(path: string, h: ChildHandlers): Unsub {
     const l: ChildL = { path, h, last: {} };
     this.childLs.add(l);

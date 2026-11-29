@@ -155,7 +155,7 @@ await dm.locator('select.scene-select').selectOption('__new');
 await dm.locator('.modal', { hasText: 'New scene' }).waitFor();
 check('with a player at the table the new scene window explains what summoning does', /moved onto this scene/.test(await dm.locator('.modal').innerText()) && /Summon players to it/.test(await dm.locator('.modal').innerText()));
 await dm.getByRole('button', { name: 'Cancel' }).click();
-check('the player has the claim window open', (await pl.locator('.modal', { hasText: 'Pick your character' }).count()) === 1);
+check('the player has the claim window open', (await pl.locator('.modal', { hasText: 'Your tokens' }).count()) === 1);
 await dm.bringToFront();
 const hid = await dm.evaluate(async () => { const c = window.__vtt.client; const id = await c.saveHandout({ title: 'Warning', text: 'The bridge is out.', img: null }); await c.showHandout(id, null); return id; });
 await pl.bringToFront();
@@ -163,7 +163,7 @@ await pl.locator('.modal', { hasText: 'The bridge is out.' }).waitFor({ timeout:
 check('a handout opens over another open window', true);
 await pl.keyboard.press('Escape');
 await sleep(200);
-check('closing it leaves the other window as it was', (await pl.locator('.modal', { hasText: 'Pick your character' }).count()) === 1);
+check('closing it leaves the other window as it was', (await pl.locator('.modal', { hasText: 'Your tokens' }).count()) === 1);
 await pl.keyboard.press('Escape');
 await sleep(200);
 

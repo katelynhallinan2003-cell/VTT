@@ -1,3 +1,4 @@
+import { tokenFill } from '../core/tokenColor';
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { healthState, HEALTH_COLOR } from '../core/combat';
 import { altLabel, type Altitude } from '../core/height';
@@ -25,20 +26,6 @@ const fxKey = (fx: Effect[]): string => fx.map((e) => `${e.id}${e.n}${e.ic}${e.c
 export { isLightMark };
 
 const hex = colorNum;
-
-function hashColor(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  const hue = Math.abs(h) % 360;
-  // simple HSL -> RGB (s = .35, l = .32)
-  const sat = 0.35, l = 0.32;
-  const a = sat * Math.min(l, 1 - l);
-  const f = (n: number) => {
-    const k = (n + hue / 30) % 12;
-    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
-  };
-  return (f(0) << 16) | (f(8) << 8) | f(4);
-}
 
 export class TokenView {
   readonly container = new Container();
@@ -155,20 +142,20 @@ export class TokenView {
     const imgFill = t.imgBg ? hex(t.imgBg) : 0x20232b;
 
     if (t.shape === 'circle') {
-      this.base.circle(0, 0, r).fill(noImage ? hashColor(t.name || t.id) : imgFill);
+      this.base.circle(0, 0, r).fill(noImage ? tokenFill(t.name || t.id) : imgFill);
       // The clip shape is also drawn (in the same colour as the base), so transparent artwork sits on a dark disc.
-      this.maskG.circle(0, 0, r - ringPx / 2).fill(noImage ? hashColor(t.name || t.id) : imgFill);
+      this.maskG.circle(0, 0, r - ringPx / 2).fill(noImage ? tokenFill(t.name || t.id) : imgFill);
       if (ringPx > 0) this.ring.circle(0, 0, r - ringPx / 2).stroke({ width: ringPx, color: hex(t.ring) });
     } else if (t.shape === 'square') {
-      this.base.rect(-r, -r, D, D).fill(noImage ? hashColor(t.name || t.id) : imgFill);
-      this.maskG.rect(-r + ringPx / 2, -r + ringPx / 2, D - ringPx, D - ringPx).fill(noImage ? hashColor(t.name || t.id) : imgFill);
+      this.base.rect(-r, -r, D, D).fill(noImage ? tokenFill(t.name || t.id) : imgFill);
+      this.maskG.rect(-r + ringPx / 2, -r + ringPx / 2, D - ringPx, D - ringPx).fill(noImage ? tokenFill(t.name || t.id) : imgFill);
       if (ringPx > 0) this.ring.rect(-r + ringPx / 2, -r + ringPx / 2, D - ringPx, D - ringPx).stroke({ width: ringPx, color: hex(t.ring), join: 'miter' });
     } else if (isLightMark(t)) {
       // a light on its own: everyone sees a small glowing marker where it is (a light the players should not see is hidden like any token)
       const col = hex(t.light!.c);
       this.base.circle(0, 0, r).fill({ color: col, alpha: 0.35 }).stroke({ width: Math.max(1.5, r * 0.12), color: col, alpha: 0.9 });
     } else if (noImage) {
-      this.base.circle(0, 0, r).fill(hashColor(t.name || t.id));
+      this.base.circle(0, 0, r).fill(tokenFill(t.name || t.id));
     }
 
     const spells=ctx.spells ?? [];

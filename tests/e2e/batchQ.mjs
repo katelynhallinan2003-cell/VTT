@@ -119,7 +119,7 @@ check('a token with a picture hides Replace and Remove until picture tools are o
 await dm.locator('.modal button', { hasText: 'Picture tools' }).click();
 await sleep(300);
 check('opening picture tools shows both', (await has('Replace picture')) >= 1 && (await has('Remove picture')) === 1);
-await dm.locator('.modal button', { hasText: 'Hide picture tools' }).click();
+await dm.locator('.modal').getByRole('button', { name: 'Hide', exact: true }).click();
 await sleep(200);
 check('and closing them hides them again', (await has('Replace picture')) === 0);
 await dm.locator('.modal button', { hasText: 'Cancel' }).click();

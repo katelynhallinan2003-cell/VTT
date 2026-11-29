@@ -58,8 +58,24 @@ const rules = {
           '.read': 'auth != null',
           $uid: {
             '.write': `auth != null && (auth.uid === $uid || ${OWNER})`,
+            placement: {
+              '.validate': "newData.hasChildren(['id','sid']) && newData.child('id').isString() && newData.child('sid').isString()",
+              answer: {
+                '.validate': OWNER + " && (newData.val() === 'declined' || (newData.child('x').isNumber() && newData.child('y').isNumber()))",
+              },
+            },
             // which saved-characters library is theirs (see `chars`); defaults to their own uid
             rid: { '.validate': 'newData.isString() && newData.val().length <= 128' },
+          },
+        },
+        tokenMaps: {
+          '.write': `auth != null && ${OWNER}`,
+          $uid: {
+            '.read': `auth != null && (auth.uid === $uid || ${OWNER})`,
+            $sid: {
+              '.write': `auth != null && (${OWNER} || (auth.uid === $uid && ${ACTIVE} && newData.val() === true))`,
+              '.validate': 'newData.val() === true',
+            },
           },
         },
         // Players' saved characters. A player has no account, so they are kept here, against the table, under the
@@ -89,9 +105,15 @@ const rules = {
               },
             },
             tokens: {
+              '.indexOn': ['ownerUid'],
+              '.read': `auth != null && ${TABLE}.child('players').child(auth.uid).exists() && query.orderByChild === 'ownerUid' && query.equalTo === auth.uid`,
               $tkid: {
                 '.write': `auth != null && ${ACTIVE} && ((${CREATE}) || (${EDIT}))`,
+                gmOnly: {
+                  '.write': "auth != null && data.parent().child('ownerUid').val() === auth.uid && newData.val() === true && !newData.parent().child('ownerUid').exists()",
+                },
                 ownerUid: {
+                  '.write': "auth != null && data.val() === auth.uid && !newData.exists()",
                   // nobody can reassign a claimed token to themselves (the DM can reassign anything)
                   '.validate': `${OWNER} || newData.val() === data.val() || (!data.exists() && newData.val() === auth.uid)`,
                 },

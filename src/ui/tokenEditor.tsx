@@ -1,3 +1,4 @@
+import { RingPicker } from './tokenAppearance';
 import { standingGround } from '../core/terrain';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { zonesOf } from '../core/height';
@@ -216,9 +217,9 @@ export function TokenEditorModal(props: { client: TableClient; ids: string[]; /*
             <TokenCropper src={img} shape={shape} ring={ring} ringW={ringW} name={name} framing={framing} disabled={!editable} tools={tools}
               onChange={(f) => set(f)} bg={imgBg} onBg={(c) => set({ imgBg: c })} paintApi={paintApi} onPaint={() => setPaintTouched(true)} />
             <div class="row wrap" style={{ marginTop: '10px', justifyContent: 'center' }}>
-              {!img && <PickImage label="Add picture…" disabled={!editable} onFile={(f) => { setFile(f); set({ ...NO_FRAMING }); }} />}
-              <button class={`btn small ${tools ? 'primary' : ''}`} title="Replace or remove the picture, paint on it, erase, cut out with auto select, and more" onClick={() => setTools((v) => !v)}>
-                {tools ? 'Hide picture tools' : 'Picture tools…'}
+              {(!img || !tools) && <PickImage hidden={!!img} label="Add picture…" disabled={!editable} onFile={(f) => { setFile(f); set({ ...NO_FRAMING }); }} />}
+              <button class={`btn small ${tools ? 'picture-hide' : ''}`} title="Replace or remove the picture, paint on it, erase, cut out with auto select, and more" onClick={() => setTools((v) => !v)}>
+                {tools ? 'Hide' : 'Picture tools…'}
               </button>
             </div>
             {tools && img && (
@@ -256,10 +257,9 @@ export function TokenEditorModal(props: { client: TableClient; ids: string[]; /*
                 {TOKEN_SIZES.map((s) => <option value={s.size}>{s.label}</option>)}
               </select>
             </Field>
-            <Field label="Ring"><input type="color" disabled={!editable} value={ring} onInput={(e) => set({ ring: (e.target as HTMLInputElement).value })} /></Field>
           </div>
-          {(tools || multi) && (
-            <>
+          <RingPicker value={ring} dm={client.isDM} disabled={!editable} onChange={ring => set({ring})} />
+          <details><summary>Advanced</summary>
               <div class="row">
                 <Field label="Shape">
                   <select disabled={!editable} value={val('shape') ?? ''} onChange={(e) => set({ shape: (e.target as HTMLSelectElement).value as TokenShape })}>
@@ -269,8 +269,7 @@ export function TokenEditorModal(props: { client: TableClient; ids: string[]; /*
                 </Field>
               </div>
               <SliderField label="Ring thickness" value={Math.round(ringW * 100)} min={0} max={20} step={1} unit="%" onInput={(v) => editable && set({ ringW: v / 100 })} />
-            </>
-          )}
+          </details>
 
           {client.isDM && !kept && (
             <Field label="Controlled by">

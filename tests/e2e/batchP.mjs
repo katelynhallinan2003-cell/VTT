@@ -49,6 +49,7 @@ const click = async (a, opts = {}) => {
   if (opts.button) await dm.mouse.click(p.x, p.y, { button: opts.button });
   else if (opts.dbl) await dm.mouse.dblclick(p.x, p.y);
   else await dm.mouse.click(p.x, p.y);
+  await dm.waitForFunction(()=>!window.__vtt.board.pendingTap);
   await sleep(300);
 };
 

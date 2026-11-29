@@ -44,7 +44,12 @@ const path = async (pts, opts = {}) => {
 };
 const drag = (a, b) => path([a, b], { steps: 6 });
 const dbl = async (a) => { const p = await screen(a[0], a[1]); await dm.mouse.dblclick(p.x, p.y); await sleep(400); };
-const click = async (a) => { const p = await screen(a[0], a[1]); await dm.mouse.click(p.x, p.y); await sleep(250); };
+const click = async (a) => {
+  const p = await screen(a[0], a[1]);
+  await dm.mouse.click(p.x, p.y);
+  await dm.waitForFunction(()=>!window.__vtt.board.pendingTap);
+  await sleep(250);
+};
 const labels = () => dm.evaluate(() => window.__vtt.board.plotLabels.filter((l) => l && l.visible).map((l) => l.text));
 
 // ---- the panel

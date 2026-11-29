@@ -72,7 +72,6 @@ export type ScenePatch = Partial<Omit<SceneMeta, 'grid' | 'fog' | 'light'>> & {
   light?: Partial<SceneMeta['light']>;
 };
 
-let tokenClipboard: Token[] = [];
 const UNDOABLE_SCENE_KEYS = new Set(['mapX', 'mapY', 'mapScale', 'mapLocked', 'mapGrid', 'maps', 'wallStop', 'showPlayerTerrain', 'cliff', 'bg', 'grid', 'fog', 'light']);
 
 /**
@@ -798,20 +797,26 @@ export class TableClient {
     const sid = this.viewSceneId;
     if (!sid) throw new Error('No scene is open');
     if (!this.isDM) throw new Error('Only the DM can add tokens in bulk.');
-    if (!partials.length) return [];
+    return this.writeNewTokens(partials,label);
+  }
+
+  private async writeNewTokens(partials: (Partial<Token> & Vec)[], label:string):Promise<string[]> {
+    const sid=this.viewSceneId;
+    if (!sid || !partials.length) return [];
     let z = Math.max(0, ...[...(this.scene?.tokens.values() ?? [])].map((t) => t.z));
     const updates: Record<string, any> = {};
     const made: Token[] = [];
     for (const p of partials) {
       const id = this.backend.newKey();
-      const token = normalizeToken(id, { ...p, z: ++z }, !!p.hidden);
+      const token = normalizeToken(id, { ...p, z: ++z }, this.isDM && !!p.hidden);
+      if (!this.isDM) { token.ownerUid=this.uid; token.gmOnly=undefined; token.hp=token.maxHp=null; token.tempHp=0; }
       Object.assign(token, publicHp(token.hpShow, token.hp, token.maxHp));
       updates[this.tokenPath(token)] = tokenToWire(token);
       if (token.hp != null && token.maxHp != null) updates[this.hpPath(id)] = hpWire(token.hp, token.maxHp, token.tempHp);
       made.push(token);
     }
     await this.backend.update(updates);
-    this.recordCreated(made, label);
+    if (sid === this.viewSceneId) this.recordCreated(made, label);
     return made.map((t) => t.id);
   }
 
@@ -970,38 +975,34 @@ export class TableClient {
     return out;
   }
 
+  private tokenClipboard: Token[] = [];
+
   /** Remember tokens for pasting (works across scenes). */
   copyTokens(ids: string[]): number {
     const list = ids.map((id) => this.scene?.tokens.get(id)).filter((t): t is Token => !!t).map((t) => ({ ...t }));
-    tokenClipboard = list;
+    this.tokenClipboard = structuredClone(list);
     return list.length;
   }
-  get clipboardCount() { return tokenClipboard.length; }
+  get clipboardCount() { return this.tokenClipboard.length; }
 
-  /** Paste the copied tokens with their group centred on `at` (snapped to the grid). */
+  /** Translate the group as a unit so its centre lands at the pointer. */
   async pasteTokens(at: Vec): Promise<string[]> {
-    const list = tokenClipboard;
+    const list = this.tokenClipboard;
     if (!list.length || !this.canDo('create')) return [];
-    const cx = list.reduce((a, t) => a + t.x, 0) / list.length;
-    const cy = list.reduce((a, t) => a + t.y, 0) / list.length;
-    const g = this.grid;
-    const out: string[] = [];
-    const made: Token[] = [];
-    for (const t of list) {
-      const { id: _id, ...rest } = t;
-      let x = at.x + (t.x - cx);
-      let y = at.y + (t.y - cy);
-      { const gg = this.gridAt({ x, y }); if (gg.snap) ({ x, y } = snapTokenCenter(gg, t.size, { x, y })); }
-      const baseName = t.name.replace(/\s+\d+$/, '');
-      const siblings = [...(this.scene?.tokens.values() ?? [])].filter((o) => baseName && o.name.replace(/\s+\d+$/, '') === baseName);
-      const name = baseName ? `${baseName} ${siblings.length + 1}` : '';
-      const nid = await this.addToken({ ...rest, name, x, y, ownerUid: this.isDM ? t.ownerUid : this.uid }, { record: false });
-      out.push(nid);
-      const made1 = this.scene?.tokens.get(nid);
-      if (made1) made.push(made1);
+    const cx = list.reduce((sum,t) => sum+t.x,0) / list.length;
+    const cy = list.reduce((sum,t) => sum+t.y,0) / list.length;
+    const counts = new Map<string,number>();
+    const baseName = (t:Token) => t.name.replace(/\s+\d+$/, '');
+    for (const t of this.scene?.tokens.values() ?? []) {
+      const base = baseName(t);
+      counts.set(base,(counts.get(base) ?? 0)+1);
     }
-    if (made.length) this.recordCreated(made, made.length > 1 ? 'Paste tokens' : 'Paste token');
-    return out;
+    const copies = list.map(t => {
+      const base = baseName(t), count = (counts.get(base) ?? 0)+1;
+      counts.set(base,count);
+      return {...t,name:base ? `${base} ${count}` : '',x:at.x+t.x-cx,y:at.y+t.y-cy};
+    });
+    return this.writeNewTokens(copies, copies.length > 1 ? 'Paste tokens' : 'Paste token');
   }
 
   // ---------------------------------------------------------------- drawings
@@ -2276,13 +2277,21 @@ export class TableClient {
   async addExtraMap(url: string, w: number, h: number, name: string): Promise<string | null> {
     const meta = this.scene?.meta;
     if (!this.isDM || !meta) return null;
-    if (meta.maps.length >= MAX_EXTRA_MAPS) throw new Error(`A scene can have the main map and ${MAX_EXTRA_MAPS} more.`);
     const here = sceneRect(meta);
-    const id = this.backend.newKey();
-    // an empty grid lines up with the squares already there; a picture just goes beside the others
     const at = isBlankMap(url) ? blankSpot(meta.grid, here) : { x: here ? here.x + here.w : 0, y: here ? here.y : 0 };
-    const map: ExtraMap = { id, url, w, h, x: at.x, y: at.y, scale: 1, name: name.slice(0, 60), show: true, locked: false };
-    await this.updateScene({ maps: [...meta.maps, map] });
+    return this.insertExtraMap({url,w,h,...at,scale:1,name:name.slice(0,60),show:true,locked:false});
+  }
+
+  async pasteMap(map: Omit<ExtraMap,'id'>, center:Vec):Promise<string|null> {
+    return this.insertExtraMap({...map,locked:false,x:center.x-map.w*map.scale/2,y:center.y-map.h*map.scale/2});
+  }
+
+  private async insertExtraMap(map:Omit<ExtraMap,'id'>):Promise<string|null> {
+    const meta=this.scene?.meta;
+    if (!this.isDM || !meta) return null;
+    if (meta.maps.length >= MAX_EXTRA_MAPS) throw new Error(`A scene can have the main map and ${MAX_EXTRA_MAPS} more.`);
+    const id=this.backend.newKey();
+    await this.updateScene({maps:[...meta.maps,{...map,id}]});
     return id;
   }
 

@@ -8,7 +8,7 @@ import { isGroundDrawing, type SightSceneData } from '../core/sightScene';
 import {
   clamp, cornerTotals, distanceFt, fitCamera, pathFt, gridFromRect, mapFootprints, mapRect, normRect, sceneRect, pointInToken, rectContains, snapDragCenter, snapTokenCenter, snapToCellCenter, snapToCorner, zoomAt,
 } from '../core/geometry';
-import { DRAW_COLORS, FILL_LEVEL, STROKE_CELLS, parsePts, boundsOf, isInkDrawing, textMetrics, dashSegments, simplify, fitPenPoints, handlesOf, hitDrawing, pointInPoly, isTemplate, joinPts, resizeDrawing, setLineMeasurer, footprintPx, snapTemplate, templateLabel, templateWidthPx, type HandleId, type TemplateSnapState } from '../core/draw';
+import { DRAW_COLORS, FILL_LEVEL, STROKE_CELLS, drawingBounds, movedPoints, parsePts, boundsOf, isInkDrawing, textMetrics, dashSegments, simplify, fitPenPoints, handlesOf, hitDrawing, pointInPoly, isTemplate, joinPts, resizeDrawing, setLineMeasurer, footprintPx, snapTemplate, templateLabel, templateWidthPx, type HandleId, type TemplateSnapState } from '../core/draw';
 import { templateRoughDraws } from '../core/templaterough';
 import { FogMask, lineOp, polyOp, rectOp } from '../core/fog';
 import { hexCentersIn, hexCorners, hexNudge, isHex } from '../core/hex';
@@ -25,12 +25,12 @@ import { hasPaintedLight, lightOf, sightHeight, viewerOf, type LightSrc, type Pa
 import { LightLayer } from './LightLayer';
 import { colorNum } from '../core/colornum';
 import { DEFAULT_GRID, MAX_ROUTE_CORNERS, MAX_VIA, tokenCoordinate } from '../core/model';
-import { isBlankMap, isBlankPage, paperColour } from '../core/blankgrid';
+import { BLANK_MAP, isBlankMap, isBlankPage, paperColour } from '../core/blankgrid';
 import { squareLines } from '../core/mapgrids';
 import { pctOf, toPub, visionCircles, withoutLights } from '../core/combat';
 import type { DrawingPatch, NewDrawing, TableClient } from '../state/client';
 import { terrainBrushMode, type StrokeSize, type UiState } from '../state/ui';
-import type { Ambient, Aura, DrawKind, Drawing, GridSettings, Ping, Rect, Token, Vec } from '../types';
+import type { Ambient, Aura, ExtraMap, DrawKind, Drawing, GridSettings, Ping, Rect, Token, Vec } from '../types';
 import { throttle } from '../core/throttle';
 import { TokenView, isLightMark, type TokenCtx } from './TokenView';
 import { DrawLayer, paintShape, shapeOf } from './DrawLayer';
@@ -235,6 +235,13 @@ export class Board {
   private zones: Terrain = EMPTY_TERRAIN({ ...DEFAULT_GRID });
   private seenZoneRev = -1;
   private pointerW: Vec | null = null;
+  private pointerClient: Vec | null = null;
+  private pendingTap:{down:PointerEvent; run:()=>void; timer:number} | null=null;
+  private copied:
+    | {kind:'draw'; items:Drawing[]; center:Vec}
+    | {kind:'wall'; items:Wall[]; center:Vec}
+    | {kind:'map'; map:Omit<ExtraMap,'id'>}
+    | null = null;
   private spaceDown = false;
   /** holding the left button on empty space for a moment sends a ping */
   private press: { x: number; y: number; w: Vec; t0: number; timer: number } | null = null;
@@ -2692,16 +2699,72 @@ export class Board {
       el.addEventListener(type, fn, opts);
       this.cleanupInput.push(() => el.removeEventListener(type, fn, opts));
     };
-    on(canvas, 'pointerdown', (e: PointerEvent) => this.onPointerDown(e));
-    on(canvas, 'pointermove', (e: PointerEvent) => this.onPointerMove(e));
-    on(canvas, 'pointerup', (e: PointerEvent) => this.onPointerUp(e));
-    on(canvas, 'pointercancel', (e: PointerEvent) => this.onPointerUp(e));
-    on(canvas, 'pointerleave', () => { this.pointerW = null; this.invalidate(); });
+    // Only a stationary tool click on a selectable object needs to wait for a
+    // possible double-click. A drag starts at the original down point immediately.
+    let held:PointerEvent | null=null;
+    let pickedOnRelease=false;
+    const clearPending=() => { if (this.pendingTap) clearTimeout(this.pendingTap.timer); this.pendingTap=null; };
+    const flush=() => { const click=this.pendingTap; clearPending(); click?.run(); };
+    const near=(a:PointerEvent,b:PointerEvent) => Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)<=4;
+    on(canvas,'pointerdown',(e:PointerEvent) => {
+      pickedOnRelease=false;
+      if (this.pendingTap) {
+        if (near(this.pendingTap.down,e) && this.pendingTap.down.pointerType===e.pointerType && e.button===0) clearTimeout(this.pendingTap.timer);
+        else flush();
+      }
+      canvas.focus({preventScroll:true});
+      canvas.setPointerCapture(e.pointerId);
+      const w=this.screenToWorld(e.clientX,e.clientY);
+      this.pointerW=w;
+      this.pointerClient={x:e.clientX,y:e.clientY};
+      const u=this.ui.data;
+      const selecting=u.tool==='select' || (u.tool==='draw' && u.drawTool==='select') ||
+        (u.tool==='height' && terrainBrushMode(u)==='move' && !u.gradientArea && !u.paintGradient) ||
+        (u.tool==='template' && u.tplMode==='select') || (u.tool==='wall' && u.wallMode==='edit');
+      const changesOnClick=!selecting || (u.tool==='select' && u.showWalls && this.client.isDM && !!this.doorAt(w));
+      if (e.button===0 && !this.spaceDown && changesOnClick && this.pickAt(w)) held=e;
+      else { flush(); this.onPointerDown(e); }
+    });
+    on(canvas,'pointermove',(e:PointerEvent) => {
+      this.pointerClient={x:e.clientX,y:e.clientY};
+      if (held && held.pointerId===e.pointerId && !near(held,e)) {
+        flush();
+        this.onPointerDown(held);
+        held=null;
+      }
+      this.onPointerMove(e);
+    });
+    on(canvas,'pointerup',(e:PointerEvent) => {
+      const down=held;
+      held=null;
+      if (!down) { this.onPointerUp(e); return; }
+      if (this.pendingTap) {
+        clearPending();
+        this.onDoubleClick(e);
+        pickedOnRelease=true;
+        return;
+      }
+      const state=this.ui.data, scene=this.client.viewSceneId;
+      const run=() => {
+        if (this.ui.data.tool!==state.tool || this.client.viewSceneId!==scene) return;
+        this.onPointerDown(down);
+        this.onPointerUp(e);
+      };
+      this.pendingTap={down,run,timer:window.setTimeout(flush,500)};
+    });
+    on(canvas,'pointercancel',(e:PointerEvent) => {
+      if (held) held=null;
+      else this.onPointerUp(e);
+      clearPending();
+    });
+    on(window,'pointerdown',(e:PointerEvent)=>{ if (e.target!==canvas) flush(); },{capture:true});
+    this.cleanupInput.push(clearPending);
+    on(canvas, 'pointerleave', () => { this.pointerW = null; this.pointerClient=null; this.invalidate(); });
     on(canvas, 'contextmenu', (e: Event) => e.preventDefault());
     on(canvas, 'auxclick', (e: Event) => e.preventDefault());
-    on(canvas, 'dblclick', (e: MouseEvent) => this.onDoubleClick(e));
-    on(canvas, 'wheel', (e: WheelEvent) => this.onWheel(e), { passive: false });
-    on(window, 'keydown', (e: KeyboardEvent) => this.onKeyDown(e));
+    on(canvas, 'dblclick', (e: MouseEvent) => { clearPending(); if (!pickedOnRelease) this.onDoubleClick(e); });
+    on(canvas, 'wheel', (e: WheelEvent) => { flush(); this.onWheel(e); }, { passive: false });
+    on(window, 'keydown', (e: KeyboardEvent) => { flush(); this.onKeyDown(e); });
     on(window, 'keyup', (e: KeyboardEvent) => {
       // Alt is "do not snap" here. On Windows, letting go of Alt by itself hands the keyboard to the browser's own menu,
       // and the next keys you press (arrows, Delete, a tool's letter) would go there instead of to the board.
@@ -2724,7 +2787,7 @@ export class Board {
     else if (this.spaceDown) c.style.cursor = 'grab';
     else if (u.tool === 'select') c.style.cursor = this.pointerW && this.hitToken(this.pointerW) ? 'grab' : 'default';
     else if (u.tool === 'height' && u.heightBucket) c.style.cursor = "url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2228%22 height=%2228%22 viewBox=%220 0 24 24%22%3E%3Cpath stroke=%22white%22 stroke-width=%222%22 fill=%22%232b3645%22 d=%22M3 12l9-9 9 9-9 9zM5 2l8 9%22/%3E%3Cpath fill=%22%2349aaff%22 d=%22M18 18l3-5 2 5q-2 5-5 0%22/%3E%3C/svg%3E') 3 12, crosshair";
-    else if ((u.tool === 'height' && !u.paintGradient && terrainBrushMode(u) === 'move') || (u.tool === 'template' && u.tplMode === 'select') || (u.tool === 'wall' && u.wallMode === 'edit')) c.style.cursor = 'default';
+    else if ((u.tool === 'draw' && u.drawTool === 'select') || (u.tool === 'height' && !u.paintGradient && terrainBrushMode(u) === 'move') || (u.tool === 'template' && u.tplMode === 'select') || (u.tool === 'wall' && u.wallMode === 'edit')) c.style.cursor = 'default';
     else c.style.cursor = 'crosshair';
   }
 
@@ -2740,13 +2803,10 @@ export class Board {
   }
 
   private onPointerDown(e: PointerEvent) {
-    this.app.canvas.focus({ preventScroll: true });
-    const canvas = this.app.canvas;
     const w = this.screenToWorld(e.clientX, e.clientY);
     this.pointerW = w;
 
     if (e.button === 1) e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
     const panBtn = this.ui.data.panButton === 'middle' ? 1 : 2;
     if (e.button === panBtn || (e.button === 0 && this.spaceDown)) {
       this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.cam.tx, ty: this.cam.ty, moved: false, button: e.button };
@@ -3470,7 +3530,7 @@ export class Board {
    * (Alt: freely), its handles resize it, Delete takes it away. Tokens and the map are left alone here, and so are other drawings.
    */
   private templateAt(w:Vec): Drawing|null {
-    if(!onMap(w,this.terrainMaps)) return null;
+    if(!onMap(w,this.terrainMaps) || !this.canSeeObjectAt(w)) return null;
     const list = this.drawingsShown();
     const tol = 6 / this.cam.zoom;
     for (let i = list.length - 1; i >= 0; i--) {
@@ -3734,30 +3794,54 @@ export class Board {
     this.invalidate();
   }
 
+  /** Resolve the target before a paint, erase or door click can change it. */
+  private pickAt(w:Vec): (() => void) | null {
+    const ui=this.ui, u=ui.data;
+    const clear={selection:new Set<string>(),drawSel:new Set<string>(),wallSel:new Set<string>(),mapSelected:false,extraSel:null};
+    const token=this.hitToken(w);
+    if (token) return () => ui.set({...clear,tool:'select',selection:new Set([token.id])});
+    const spell=this.templateAt(w);
+    if (spell) return () => ui.set({...clear,tool:'template',tplMode:'select',drawSel:new Set([spell.id])});
+    const ink=this.hitDrawingAt(w,true,true);
+    if (ink && this.canSeeDrawing(ink)) return () => {
+      ui.set({...clear,tool:'draw',drawTool:'select',drawSel:new Set([ink.id])});
+      if (ink.k==='text' && (u.tool==='select' || (u.tool==='draw' && u.drawTool==='text'))) this.startTextEdit(ink);
+    };
+    if (!this.client.isDM || u.dmPreview) return null;
+    if (u.showWalls || u.tool==='wall') {
+      const hit=wallNear(this.client.wallsList(),w,8/this.cam.zoom);
+      if (hit) return () => {
+        ui.set({...clear,tool:'wall',wallMode:'edit',wallSel:new Set(this.client.wholeRuns([hit.wall.id]))});
+        if (u.tool==='wall' && u.wallMode==='edit') this.wallDoubleClick(w);
+      };
+    }
+    const area=this.zonesVisible() && areaAt(this.zones,w);
+    if (area) return () => {
+      const patch=area.gradientEnabled ? null : connectedHeight(this.zones,w);
+      ui.set({...clear,tool:'height',groundKind:'height',heightMode:'move',
+        drawSel:new Set(patch?.ids ?? area.ids),heightPatches:patch ? [patch] : undefined,
+        gradientArea:area.gradientEnabled ? area.id : undefined});
+    };
+    const extra=this.extraAt(w);
+    if (extra) return () => ui.set({...clear,tool:'select',extraSel:extra});
+    const meta=this.client.scene?.meta;
+    if (meta && !meta.mapLocked && meta.mapW && rectContains(mapRect(meta),w))
+      return () => ui.set({...clear,tool:'select',mapSelected:true});
+    return null;
+  }
+
   private onDoubleClick(e: MouseEvent) {
-    const tool=this.ui.data.tool;
-    if (tool === 'select' || tool === 'template') {
-      const w=this.screenToWorld(e.clientX,e.clientY);
-      const token=this.hitToken(w);
-      if(token) { this.ui.select([token.id]); return; }
-      const spell=this.templateAt(w);
-      if(spell) {
-        this.ui.set({tool:'template',tplMode:'select'});
-        this.ui.selectDrawings([spell.id]);
-        return;
-      }
-      if(tool==='template') return;
-      const hit = this.hitDrawingAt(w, false);
-      if (hit?.k === 'text') { this.drag = null; this.startTextEdit(hit); return; }
-    }
-    if (this.ui.data.tool === 'wall' && this.client.isDM) {
-      const w = this.screenToWorld(e.clientX, e.clientY);
-      this.wallDoubleClick(w);
+    const pick=this.pickAt(this.screenToWorld(e.clientX,e.clientY));
+    if (pick) {
+      this.wallStart=null;
+      this.polyPts=[];
+      pick();
       this.invalidate();
-      return;
-    }
-    if (this.ui.data.tool === 'fog' && this.ui.data.fogShape === 'poly' && this.polyPts.length >= 3) {
-      this.polyPts.pop(); // the second click of the double-click added a duplicate point
+    } else if (this.ui.data.tool==='wall') {
+      this.wallStart=null;
+      this.invalidate();
+    } else if (this.ui.data.tool==='fog' && this.ui.data.fogShape==='poly' && this.polyPts.length>=3) {
+      this.polyPts.pop();
       this.finishPoly();
     }
   }
@@ -4045,6 +4129,93 @@ export class Board {
     }
   }
 
+  private copySelection():number {
+    const u=this.ui.data, c=this.client, meta=c.scene?.meta;
+    if (!meta) return 0;
+    if (u.tool==='wall' && u.wallSel.size && c.isDM) {
+      const items=c.wallsList().filter(w=>u.wallSel.has(w.id));
+      if (!items.length) return 0;
+      const b=boundsOf(items.flatMap(w=>[w.a,w.b]));
+      this.copied={kind:'wall',items:items.map(w=>({...w,face:undefined,a:{...w.a},b:{...w.b}})),center:{x:b.x+b.w/2,y:b.y+b.h/2}};
+      return items.length;
+    }
+    if (u.selection.size) {
+      this.copied=null;
+      return c.copyTokens([...u.selection].filter(id=>this.views.has(id) && !this.outOfSight.has(id)));
+    }
+    if (u.drawSel.size) {
+      let items=c.drawingsSorted().filter(d=>u.drawSel.has(d.id) && c.canEditDrawing(d)).map(d=>this.attachedDrawing(d,true));
+      if (u.tool==='height' && items.length && items.every(isGroundDrawing)) {
+        // Copy the surviving ground, including holes made by a scene-wide eraser.
+        // The original strokes can also extend past the selected connected patch.
+        const areas=this.selectedAreas();
+        const stamp=(polygon:Parameters<typeof patchStroke>[0],height:number,area?:Area):Drawing => ({
+          ...items[0],...patchStroke(polygon,area?.id ?? newAreaId(),height),ha:area?.add ?? false,hc:false,
+          gradientEnabled:!!area?.gradientEnabled,gradientFixed:true,
+          gradient:area?.gradientEnabled ? this.gradientControls(area.id) : undefined,
+        });
+        items=u.heightPatches?.some(p=>!p.whole)
+          ? u.heightPatches.map(p=>{
+              const gradient=areas.find(a=>a.gradientEnabled && p.ids.includes(a.ids[0]));
+              return stamp(p.polygon,gradient?.h ?? p.height,gradient);
+            })
+          : areas.flatMap(a=>areaShape(this.zones,a.id).map(poly=>stamp(poly,a.h,a)));
+      }
+      if (!items.length) return 0;
+      const rects=items.map(d=>drawingBounds(d,templateWidthPx(c.grid,d),c.grid.shape==='square' ? undefined : c.grid.shape));
+      const b=boundsOf(rects.flatMap(r=>[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y+r.h}]));
+      this.copied={kind:'draw',items:structuredClone(items),center:{x:b.x+b.w/2,y:b.y+b.h/2}};
+      return items.length;
+    }
+    const map=u.extraSel ? meta.maps.find(m=>m.id===u.extraSel)
+      : u.mapSelected ? {url:meta.mapUrl ?? BLANK_MAP,w:meta.mapW,h:meta.mapH,scale:meta.mapScale,name:meta.name,
+        x:meta.mapX,y:meta.mapY,show:true,locked:false} : null;
+    if (map && c.isDM) { this.copied={kind:'map',map:{...map}}; return 1; }
+    return 0;
+  }
+
+  private async pasteSelection(at:Vec) {
+    const c=this.client, ui=this.ui, copy=this.copied, scene=c.viewSceneId;
+    const stillHere=()=>!!scene && scene===c.viewSceneId && !this.destroyed;
+    const clear={selection:new Set<string>(),drawSel:new Set<string>(),wallSel:new Set<string>(),mapSelected:false,extraSel:null};
+    if (!copy) {
+      if (!c.canDo('create')) throw new Error('You are not allowed to add tokens.');
+      const ids=await c.pasteTokens(at);
+      if (ids.length && stillHere()) ui.set({...clear,tool:'select',selection:new Set(ids)});
+      return;
+    }
+    if (copy.kind==='map') {
+      const m=copy.map;
+      const id=await c.pasteMap(m,at);
+      if (id && stillHere()) ui.set({...clear,tool:'select',extraSel:id});
+      return;
+    }
+    const dx=at.x-copy.center.x, dy=at.y-copy.center.y;
+    const move=(p:Vec)=>({...p,x:p.x+dx,y:p.y+dy});
+    if (copy.kind==='wall') {
+      const walls=copy.items.map(({a,b,k,open,vis,playersCanOpen,one,h})=>({a:move(a),b:move(b),k,open,vis,playersCanOpen,one,h}));
+      const ids=await c.addWalls(walls,'Paste walls');
+      if (ids.length && stillHere()) ui.set({...clear,tool:'wall',wallMode:'edit',wallSel:new Set(ids)});
+      return;
+    }
+    const groups=new Map<string,string>();
+    const items=copy.items.map(d=>{
+      let hg=d.hg;
+      if (hg) {
+        if (!groups.has(hg)) groups.set(hg,newAreaId());
+        hg=groups.get(hg);
+      }
+      const spell=d.k==='emanation' && d.spell ? {...d.spell,stick:false,source:undefined} : d.spell;
+      return {...d,p:movedPoints(d,dx,dy),hg,spell,gradient:d.gradient?.map(g=>({...g,path:g.path.map(move)}))};
+    });
+    const ids=await c.addDrawings(items,'Paste selection');
+    if (!ids.length || !stillHere()) return;
+    const first=items[0], drawSel=new Set(ids);
+    if (isGroundDrawing(first)) ui.set({...clear,drawSel,tool:'height',heightMode:'move',groundKind:'height'});
+    else if (isTemplate(first.k)) ui.set({...clear,drawSel,tool:'template',tplMode:'select'});
+    else ui.set({...clear,drawSel,tool:'draw',drawTool:'select'});
+  }
+
   private onKeyDown(e: KeyboardEvent) {
     const el = e.target as HTMLElement | null;
     // typing into a field is not a shortcut, but a ticked checkbox or a clicked button should not eat them
@@ -4095,7 +4266,7 @@ export class Board {
     }
     if (e.key === 'Enter' && ui.data.tool === 'fog' && this.polyPts.length >= 3) { this.finishPoly(); return; }
     if (e.key === 'Enter' && ui.data.tool === 'wall' && this.wallStart) { this.wallStart = null; this.invalidate(); return; }
-    if (e.key.toLowerCase() === 'x' && ui.data.tool === 'wall' && ui.data.wallMode === 'edit' && ui.data.wallSel.size && c.isDM) {
+    if (!mod && e.key.toLowerCase() === 'x' && ui.data.tool === 'wall' && ui.data.wallMode === 'edit' && ui.data.wallSel.size && c.isDM) {
       void c.flipWalls([...ui.data.wallSel]);
       e.preventDefault();
       return;
@@ -4132,21 +4303,21 @@ export class Board {
     }
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); void this.runHistory(e.shiftKey ? 'redo' : 'undo'); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); void this.runHistory('redo'); return; }
-    if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'x') && ui.data.selection.size) {
+    if (mod && (key==='c' || (key==='x' && ui.data.selection.size))) {
+      const count=this.copySelection();
+      if (!count) return;
       e.preventDefault();
-      const n = c.copyTokens([...ui.data.selection]);
-      if (n) this.cb.onNotice(`Copied ${n} token${n > 1 ? 's' : ''}`, 'info');
-      if (e.key.toLowerCase() === 'x') {
-        const ids = [...ui.data.selection].filter((id) => c.canDo('delete', c.scene?.tokens.get(id)));
+      this.cb.onNotice(`Copied ${count} ${count===1 ? 'item' : 'items'}`,'info');
+      if (key==='x') {
+        const ids=[...ui.data.selection].filter(id=>c.canDo('delete',c.scene?.tokens.get(id)));
         if (ids.length) void c.removeTokens(ids);
       }
       return;
     }
-    if (mod && e.key.toLowerCase() === 'v') {
+    if (mod && key==='v' && (this.copied || c.clipboardCount) && this.pointerClient) {
       e.preventDefault();
-      if (!c.clipboardCount) return;
-      if (!c.canDo('create')) { this.cb.onNotice('You are not allowed to add tokens.', 'error'); return; }
-      void c.pasteTokens(this.pointerW ?? this.viewCenterWorld()).then((ids) => { if (ids.length) ui.select(ids); });
+      const at=this.screenToWorld(this.pointerClient.x,this.pointerClient.y);
+      void this.pasteSelection(at).catch((err:Error)=>this.cb.onNotice(err.message,'error'));
       return;
     }
     if (mod) return;

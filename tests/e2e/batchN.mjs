@@ -44,6 +44,7 @@ const drag = async (a, b, opts = {}) => {
   await dm.mouse.up();
   if (opts.ctrl) await dm.keyboard.up('Control');
   if (opts.alt) await dm.keyboard.up('Alt');
+  await dm.waitForFunction(()=>!window.__vtt.board.pendingTap);
   await sleep(350);
 };
 const click = async (a, opts = {}) => {
@@ -53,6 +54,7 @@ const click = async (a, opts = {}) => {
   await dm.mouse.click(p.x, p.y);
   if (opts.ctrl) await dm.keyboard.up('Control');
   if (opts.shift) await dm.keyboard.up('Shift');
+  await dm.waitForFunction(()=>!window.__vtt.board.pendingTap);
   await sleep(300);
 };
 const pts = (p) => { const n = p.split(',').map(Number); const o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push([n[i], n[i + 1]]); return o; };
@@ -184,7 +186,7 @@ await dm.locator('.flyout .seg button', { hasText: /^Select$/ }).click();
 await click([cx(10), cy(12)]);
 await click([cx(14), cy(13)], { shift: true });
 ar = await areas();
-check('shift-click adds a second area to the selection', (await dm.locator('.ht-card', { hasText: '2 areas selected' }).count()) === 1);
+check('shift-click adds a second area to the selection', (await dm.evaluate(()=>window.__vtt.ui.data.heightPatches?.length)) === 2);
 await dm.locator('.ht-card .btn', { hasText: 'Merge' }).click();
 await sleep(400);
 ar = await areas();

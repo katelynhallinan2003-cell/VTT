@@ -342,3 +342,6 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#218 Resize freehand ink** (added 2026-11-29, completed 2026-11-29). Corners and sides resize ink and preserve its path.
 - [x] **#219 Show drawing dimensions in feet** (added 2026-11-29, completed 2026-11-29). Width and height follow live drawing, text and selection.
 - [x] **#220 Revoke player control with Nobody** (added 2026-11-29, completed 2026-11-29). Explicit Nobody blocks player movement, claims and scout sight. Unclaimed remains available.
+- [x] **#221 Double-click selection across tools** (added 2026-11-29, completed 2026-11-29). Double-click selects visible board objects from any tool. Tokens take priority and stationary paint and erase clicks yield to selection.
+- [x] **#222 Paste board selections at the mouse** (added 2026-11-29, completed 2026-11-29). Paste places new board objects at the pointer and preserves group spacing. Drawings, spells, walls, terrain and maps use the same shortcuts as tokens.
+- [x] **#223 Selection cursor** (added 2026-11-29, completed 2026-11-29). Draw Select uses the selection arrow.

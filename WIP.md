@@ -337,3 +337,8 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#213 Simplify fog controls** (added 2026-11-29, completed 2026-11-29). Remove the fog Undo and toolbar eye, and use Hide All and Reveal All.
 - [x] **#214 Remove the grid shortcut** (added 2026-11-29, completed 2026-11-29). Remove G and the sidebar grid button.
 - [x] **#215 Reorder sidebar tools** (added 2026-11-29, completed 2026-11-29). Group the tools and add the Settings gear.
+- [x] **#216 Simplify drawing controls and restrict Clear all** (added 2026-11-29, completed 2026-11-29). Removed shape instructions and verified Clear all is GM-only.
+- [x] **#217 Select drawings inside Draw** (added 2026-11-29, completed 2026-11-29). Select sits beside Erase and picks existing ink.
+- [x] **#218 Resize freehand ink** (added 2026-11-29, completed 2026-11-29). Corners and sides resize ink and preserve its path.
+- [x] **#219 Show drawing dimensions in feet** (added 2026-11-29, completed 2026-11-29). Width and height follow live drawing, text and selection.
+- [x] **#220 Revoke player control with Nobody** (added 2026-11-29, completed 2026-11-29). Explicit Nobody blocks player movement, claims and scout sight. Unclaimed remains available.

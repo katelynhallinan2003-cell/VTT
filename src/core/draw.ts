@@ -8,6 +8,7 @@ export type SphereSnap = 'center' | 'corner' | 'off';
 
 export const TEMPLATE_KINDS: DrawKind[] = ['cone', 'cube', 'sphere', 'emanation', 'beam'];
 export const isTemplate = (k: DrawKind) => TEMPLATE_KINDS.includes(k);
+export const isInkDrawing = (d: Drawing) => !isTemplate(d.k) && d.k !== 'terrain' && d.hz == null && !d.dt && !d.dl;
 /** shapes made from two points (start and end) */
 export const isTwoPoint = (k: DrawKind) => k !== 'pen' && k !== 'text';
 
@@ -445,10 +446,11 @@ export function handlesOf(d: Drawing): Handle[] {
   const pts = parsePts(d.p);
   if (!pts.length) return [];
   switch (d.k) {
+    case 'pen':
     case 'rect':
     case 'ellipse': {
-      if (pts.length < 2) return [];
-      const r = boundsOf(pts);
+      if (!pts.length) return [];
+      const r = d.k === 'pen' ? drawingBounds(d) : boundsOf(pts);
       const xs = [r.x, r.x + r.w / 2, r.x + r.w];
       const ys = [r.y, r.y + r.h / 2, r.y + r.h];
       return [
@@ -464,7 +466,6 @@ export function handlesOf(d: Drawing): Handle[] {
       const b = drawingBounds(d);
       return [{ id: 'se', x: b.x + b.w, y: b.y + b.h }];
     }
-    case 'pen':
     case 'terrain':
       return [];
     default:
@@ -479,13 +480,14 @@ export const clampFs = (n: number) => Math.min(400, Math.max(6, Math.round(n * 1
  * Boxes and circles move the edge or corner (Shift keeps the proportions), lines move one end (Shift locks the angle),
  * text grows or shrinks, and a template's far end sets its length and direction.
  */
-export function resizeDrawing(d: Drawing, handle: HandleId, to: Vec, opts: { shift?: boolean; alt?: boolean; grid: GridSettings }): Partial<Pick<Drawing, 'p' | 'fs'>> {
+export function resizeDrawing(d: Drawing, handle: HandleId, to: Vec, opts: { shift?: boolean; alt?: boolean; grid: GridSettings }): Partial<Pick<Drawing, 'p' | 'fs' | 'w'>> {
   const pts = parsePts(d.p);
   switch (d.k) {
+    case 'pen':
     case 'rect':
     case 'ellipse': {
-      if (pts.length < 2) return {};
-      const r = boundsOf(pts);
+      if (!pts.length) return {};
+      const r = d.k === 'pen' ? drawingBounds(d) : boundsOf(pts);
       let x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.h;
       const west = handle.includes('w'), east = handle.includes('e'), north = handle.includes('n'), south = handle.includes('s');
       if (opts.shift && handle.length === 2 && r.w > 0 && r.h > 0) {
@@ -499,6 +501,20 @@ export function resizeDrawing(d: Drawing, handle: HandleId, to: Vec, opts: { shi
       if (east) x1 = to.x;
       if (north) y0 = to.y;
       if (south) y1 = to.y;
+      if (d.k === 'pen') {
+        // Fit the stroke as well as its path. Its circular tip stays round on a side drag.
+        const width = Math.abs(x1 - x0), height = Math.abs(y1 - y0);
+        const scale = Math.min(width / r.w, height / r.h);
+        const w = Math.min(200, Math.max(0.5, d.w * scale));
+        const transform = (v: number, start: number, span: number, a: number, b: number) => {
+          const fraction = span > d.w ? (v - start - d.w / 2) / (span - d.w) : 0.5;
+          return (a + b) / 2 + (fraction - 0.5) * Math.sign(b - a) * Math.max(0, Math.abs(b - a) - w);
+        };
+        return { w, p: joinPts(pts.map(p => ({
+          x: transform(p.x, r.x, r.w, x0, x1),
+          y: transform(p.y, r.y, r.h, y0, y1),
+        }))) };
+      }
       return { p: joinPts([{ x: Math.min(x0, x1), y: Math.min(y0, y1) }, { x: Math.max(x0, x1), y: Math.max(y0, y1) }]) };
     }
     case 'line':
@@ -519,7 +535,6 @@ export function resizeDrawing(d: Drawing, handle: HandleId, to: Vec, opts: { shi
       const k = Math.max((to.x - b.x) / b.w, (to.y - b.y) / b.h);
       return { fs: clampFs(d.fs * Math.max(0.1, k)) };
     }
-    case 'pen':
     case 'terrain':
       return {};
     default: {

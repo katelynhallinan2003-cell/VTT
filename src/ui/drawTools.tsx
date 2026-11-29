@@ -2,7 +2,7 @@ import { aimedSpell, spellAxis, snapSpellFeet } from '../core/spellVolume';
 import { parsePts } from '../core/draw';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Board } from '../board/Board';
-import { DRAW_COLORS, DRAW_NAME, FILL_LEVEL, FONTS, LINE_H, STROKE_CELLS, fillModeOf, fontStack, isTemplate, sizeFt, withSizeFt, type FillMode } from '../core/draw';
+import { DRAW_COLORS, DRAW_NAME, FILL_LEVEL, FONTS, LINE_H, STROKE_CELLS, fillModeOf, fontStack, isInkDrawing, isTemplate, sizeFt, withSizeFt, type FillMode } from '../core/draw';
 import type { TableClient } from '../state/client';
 import { terrainBrushMode, type DrawTool, type StrokeSize, type TemplateKind, type UiState } from '../state/ui';
 import { ZONE_PRESETS, roughOf, zoneColor, zonesOf } from '../core/height';
@@ -15,14 +15,15 @@ import type { Drawing, SpellSettings } from '../types';
 import { Toggle, toast, useClient, useUi } from './common';
 import { WallHeight } from './wallHeight';
 
-const TOOLS: { id: DrawTool; label: string; hint: string }[] = [
-  { id: 'pen', label: 'Pen', hint: 'Hold and drag to draw freehand.' },
-  { id: 'line', label: 'Line', hint: 'Drag from one point to another. Hold Shift to lock the angle.' },
-  { id: 'arrow', label: 'Arrow', hint: 'Drag to point at something. Hold Shift to lock the angle.' },
-  { id: 'rect', label: 'Box', hint: 'Drag a box. Hold Shift for a square. Drag the dots on it to resize.' },
-  { id: 'ellipse', label: 'Circle', hint: 'Drag out a circle or oval. Hold Shift for a perfect circle.' },
-  { id: 'text', label: 'Text', hint: 'Click where the words should go, type, press Enter (Shift+Enter for a new line). Click text again to change it.' },
-  { id: 'erase', label: 'Erase', hint: 'Click or swipe over drawings to remove them.' },
+const TOOLS: { id: DrawTool; label: string }[] = [
+  { id: 'pen', label: 'Pen' },
+  { id: 'line', label: 'Line' },
+  { id: 'arrow', label: 'Arrow' },
+  { id: 'rect', label: 'Box' },
+  { id: 'ellipse', label: 'Circle' },
+  { id: 'text', label: 'Text' },
+  { id: 'erase', label: 'Erase' },
+  { id: 'select', label: 'Select' },
 ];
 
 const TEMPLATES: {id:TemplateKind; label:string}[] = [
@@ -116,11 +117,10 @@ function liveEdit(ui: UiState, client: TableClient) {
 export function DrawFlyout(props: { ui: UiState; client: TableClient }) {
   const { ui, client } = props;
   const d = useUi(ui);
-  const tool = TOOLS.find((t) => t.id === d.drawTool) ?? TOOLS[0];
   const allowed = client.canDo('draw');
   const closed = d.drawTool === 'rect' || d.drawTool === 'ellipse';
   const isText = d.drawTool === 'text';
-  const wide = d.drawTool !== 'erase';
+  const wide = d.drawTool !== 'erase' && d.drawTool !== 'select';
   // the drawing that is still selected after you draw it follows these controls as you change them
   const live = liveEdit(ui, client);
   const nSel = live.count((x) => x.hz == null && !isTemplate(x.k));
@@ -145,11 +145,10 @@ export function DrawFlyout(props: { ui: UiState; client: TableClient }) {
         </div>
       )}
       {wide && !isText && <Toggle checked={d.drawDash} onChange={(v) => { ui.set({ drawDash: v }); live.apply((x) => x.hz == null && x.k !== 'text' && !isTemplate(x.k), { dash: v }); }} label="Dashed" />}
-      {nSel > 0 && <p class="hint">{nSel === 1 ? 'Your last drawing is still selected: changes here apply to it too.' : `${nSel} drawings are still selected: changes here apply to them too.`}</p>}
-      <p class="hint">{tool.hint}</p>
+      {wide && nSel > 0 && <p class="hint">{nSel === 1 ? 'Your last drawing is still selected: changes here apply to it too.' : `${nSel} drawings are still selected: changes here apply to them too.`}</p>}
       <div class="row wrap">
-        <button class="btn small" onClick={async () => { const n = await client.clearDrawings((x) => x.uid === client.uid && !isTemplate(x.k) && x.hz == null && x.k !== 'terrain', 'Clear my drawings'); toast(n ? `Cleared ${n} drawing${n > 1 ? 's' : ''}` : 'Nothing of yours to clear', 'info', 1800); }}>Clear mine</button>
-        {client.isDM && <button class="btn small danger" onClick={async () => { const n = await client.clearDrawings((x) => !isTemplate(x.k) && x.hz == null && x.k !== 'terrain', 'Clear all drawings'); toast(n ? `Cleared ${n} drawing${n > 1 ? 's' : ''}` : 'No drawings to clear', 'info', 1800); }}>Clear all</button>}
+        <button class="btn small" onClick={async () => { const n = await client.clearDrawings((x) => x.uid === client.uid && isInkDrawing(x), 'Clear my drawings'); toast(n ? `Cleared ${n} drawing${n > 1 ? 's' : ''}` : 'Nothing of yours to clear', 'info', 1800); }}>Clear mine</button>
+        {client.isDM && <button class="btn small danger" onClick={async () => { const n = await client.clearDrawings(isInkDrawing, 'Clear all drawings'); toast(n ? `Cleared ${n} drawing${n > 1 ? 's' : ''}` : 'No drawings to clear', 'info', 1800); }}>Clear all</button>}
       </div>
     </div>
   );
@@ -598,6 +597,7 @@ export function TextEditor(props: { ui: UiState; client: TableClient; board: Boa
   const fit = () => {
     const el = ref.current;
     if (!el) return;
+    board?.setEditingText(el.value);
     el.style.width = '10px';
     el.style.height = '10px';
     el.style.width = `${el.scrollWidth + 6}px`;

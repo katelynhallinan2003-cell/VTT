@@ -18,6 +18,8 @@ together with a link. Built for one DM and a handful of trusted friends, hosted 
 - **Live play:** one shared link for players. They pick a name and colour, then claim a token (or make their own).
 - **Permissions:** Trusting (default) / Standard / Strict presets plus individual toggles.
 - **Hidden tokens:** DM-only tokens that players cannot even download. Reveal and hide at will.
+- **Drawing sizes:** In Draw, choose **Select** beside Erase to pick an existing mark. Drag a pen stroke’s handles to resize it. Width appears above and height to the left, in feet, while drawing or selecting.
+- **Token control:** Choose **Nobody** to reserve a token for the GM and stop its player sight. Choose **Unclaimed** to let a player take it.
 - **Fog of war:** Check players to choose whose fog you edit with the box, shape, brush, **Hide All** or **Reveal All**. The GM shading follows those checkboxes. Open one or more player eyes to preview their combined view, or press **O** to preview the checked players. In **Advanced**, enable **Party shares vision** to share scout sight and exploration on this scene.
 - **Pings:** middle-click the map or a token (configurable in Settings → Mouse and keys: you can swap pan and ping buttons, or ping by holding the left mouse button).
 - **Undo / redo:** Ctrl+Z / Ctrl+Y for token moves, edits, deletes, map moves, grid changes and fog.

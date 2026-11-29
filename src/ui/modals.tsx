@@ -126,7 +126,8 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
       const p = grid.snap ? snapTokenCenter(grid, size, props.at) : props.at;
       const id = await client.addToken({
         x: p.x, y: p.y, name, img, size, shape, ring, ringW, ...fr, imgBg, hidden: client.isDM && hidden,
-        ownerUid: client.isDM ? (owner || null) : client.uid,
+        ownerUid: client.isDM ? (owner === '__nobody' ? null : owner || null) : client.uid,
+        gmOnly: client.isDM && owner === '__nobody' || undefined,
       });
       props.onCreated(id);
       props.onClose();
@@ -190,7 +191,8 @@ export function AddTokenModal(props: { client: TableClient; at: Vec; initialFile
           {file && client.backend.kind !== 'mock' && <Toggle checked={saveLib} onChange={setSaveLib} label="Save this picture to my library" />}
           <Field label="Assign to player">
             <select value={owner} onChange={(e) => setOwner((e.target as HTMLSelectElement).value)}>
-              <option value="">Nobody (unclaimed)</option>
+              <option value="">Unclaimed</option>
+              <option value="__nobody">Nobody</option>
               {[...client.players.values()].map((p) => <option value={p.uid}>{p.name}</option>)}
             </select>
           </Field>

@@ -8,7 +8,7 @@ import { isGroundDrawing, type SightSceneData } from '../core/sightScene';
 import {
   clamp, cornerTotals, distanceFt, fitCamera, pathFt, gridFromRect, mapFootprints, mapRect, normRect, sceneRect, pointInToken, rectContains, snapDragCenter, snapTokenCenter, snapToCellCenter, snapToCorner, zoomAt,
 } from '../core/geometry';
-import { DRAW_COLORS, FILL_LEVEL, STROKE_CELLS, parsePts, dashSegments, simplify, fitPenPoints, handlesOf, hitDrawing, pointInPoly, isTemplate, joinPts, resizeDrawing, setLineMeasurer, footprintPx, snapTemplate, templateLabel, templateWidthPx, type HandleId, type TemplateSnapState } from '../core/draw';
+import { DRAW_COLORS, FILL_LEVEL, STROKE_CELLS, parsePts, boundsOf, isInkDrawing, textMetrics, dashSegments, simplify, fitPenPoints, handlesOf, hitDrawing, pointInPoly, isTemplate, joinPts, resizeDrawing, setLineMeasurer, footprintPx, snapTemplate, templateLabel, templateWidthPx, type HandleId, type TemplateSnapState } from '../core/draw';
 import { templateRoughDraws } from '../core/templaterough';
 import { FogMask, lineOp, polyOp, rectOp } from '../core/fog';
 import { hexCentersIn, hexCorners, hexNudge, isHex } from '../core/hex';
@@ -1087,6 +1087,16 @@ export class Board {
 
   private reconcileTokens() {
     const scene = this.client.scene!;
+    const drag = this.drag;
+    const revoked = new Set<string>();
+    if (drag?.kind === 'tokens' && drag.ids.some(id => !this.client.canDo('move', scene.tokens.get(id)))) {
+      this.sendMoves.cancel();
+      for (const id of drag.ids) {
+        const view = this.views.get(id);
+        if (view) view.dragging = false;
+      }
+      this.drag = null;
+    }
     for (const t of scene.tokens.values()) {
       const visible = this.visibleToViewer(t);
       let v = this.views.get(t.id);
@@ -1096,6 +1106,7 @@ export class Board {
         this.views.set(t.id, v);
         this.tokenLayer.addChild(v.container);
       }
+      if (!this.client.isDM && t.gmOnly && !v.token?.gmOnly && this.ui.data.selection.has(t.id)) revoked.add(t.id);
       const dr = this.ui.data.fxDraft;
       v.preview = dr && dr.ids.includes(t.id) ? dr.fx : null;
       v.apply(t, this.tokenCtx(t));
@@ -1108,7 +1119,7 @@ export class Board {
     for (const [id, m] of [...this.testMoves]) {
       const t = scene.tokens.get(id);
       const v = this.views.get(id);
-      if (!t || !v || Math.hypot(t.x - m.from.x, t.y - m.from.y) > 1) {
+      if (!t || !v || !this.client.canDo('move',t) || Math.hypot(t.x - m.from.x, t.y - m.from.y) > 1) {
         this.testMoves.delete(id);
         if (v) { v.testPos = null; v.target = t ? { x: t.x, y: t.y } : v.target; }
         testChanged = true;
@@ -1116,7 +1127,7 @@ export class Board {
     }
     if (testChanged) this.afterTestChange();
     this.ghostsDirty = true;
-    const sel = [...this.ui.data.selection].filter((id) => this.views.has(id));
+    const sel = [...this.ui.data.selection].filter((id) => this.views.has(id) && !revoked.has(id));
     if (sel.length !== this.ui.data.selection.size) this.ui.select(sel);
   }
 
@@ -2210,7 +2221,7 @@ export class Board {
       const t = scene.tokens.get(id);
       const v = this.views.get(id);
       // a token that somebody else has moved since is no longer being tried out
-      if (!t || !v || Math.hypot(t.x - m.from.x, t.y - m.from.y) > 1) continue;
+      if (!t || !v || !this.client.canDo('move',t) || Math.hypot(t.x - m.from.x, t.y - m.from.y) > 1) continue;
       this.testMoves.set(id, m);
       v.testPos = { ...m.to }; v.target = { ...m.to };
     }
@@ -2451,6 +2462,21 @@ export class Board {
     t.scale.set(1 / this.cam.zoom);
     t.position.set(x, y);
     t.visible = true;
+    t.anchor.set(0.5, 1);
+    t.alpha = 1;
+    return t;
+  }
+
+  private drawingDimensions(b: Rect, li: number, z: number) {
+    const grid = this.client.gridAt({x:b.x + b.w / 2, y:b.y + b.h / 2});
+    const feet = (span: number) => Math.round(span * grid.ft / grid.cell) + ' ft';
+    const top = this.plotLabel(li++, feet(b.w), b.x + b.w / 2, b.y - 9 / z, 0xe4e8ee);
+    const left = this.plotLabel(li++, feet(b.h), b.x - 9 / z, b.y + b.h / 2, 0xe4e8ee);
+    left.anchor.set(1, 0.5);
+    top.scale.set(0.72 / z);
+    left.scale.set(0.72 / z);
+    top.alpha = left.alpha = 0.86;
+    return li;
   }
 
   /** A measurement of one or more legs. Returns the next free label slot. */
@@ -2506,6 +2532,10 @@ export class Board {
         continue;
       }
       const b = this.drawLayer.boundsOf(dd, grid);
+      if (isInkDrawing(dd) && d?.kind !== 'shape' && !u.textEdit) {
+        const size = dd.k === 'text' || dd.k === 'pen' ? b : boundsOf(parsePts(dd.p));
+        li = this.drawingDimensions({...size, x:size.x + (mv?.dx ?? 0), y:size.y + (mv?.dy ?? 0)}, li, z);
+      }
       const pad = 5 / z;
       g.rect(b.x - pad + (mv?.dx ?? 0), b.y - pad + (mv?.dy ?? 0), b.w + pad * 2, b.h + pad * 2).stroke({ width: 1.5 / z, color: SELECT });
     }
@@ -2518,6 +2548,12 @@ export class Board {
       }
     }
 
+    if (u.textEdit && this.editingText) {
+      const at = u.textEdit;
+      const style = (at.id && scene.draws.get(at.id)) || this.textDefaults();
+      const {w,h} = textMetrics({...style,txt:this.editingText});
+      li = this.drawingDimensions({x:at.x,y:at.y,w,h},li,z);
+    }
     if(d?.kind!=='shape') this.spellPainter.forget('preview');
     // the shape being dragged out
     if (d?.kind === 'shape') {
@@ -2530,6 +2566,11 @@ export class Board {
         k: d.dk, pts: d.pts, color: isT ? u.tplColor : u.drawColor, w: isT ? Math.max(2, this.strokePx()) : this.strokePx(),
         fill: !isT && (d.dk === 'rect' || d.dk === 'ellipse') ? FILL_LEVEL[u.drawFillMode] : 0, fc: isT ? undefined : u.drawFillColor, dash: !isT && u.drawDash, bw: u.tplWidth, of: d.of, spell:{...this.placementSpell(d.source),range:d.range},
       };paintShape(g,shape,grid,0.85,this.coverOn(),this.wallsForSpells(),undefined,isT && d.pts.length>=2 ? this.spellPicture('preview',shape) : undefined,this.previewSurface);}
+      if (!isT && d.hz == null && d.pts.length) {
+        const b = boundsOf(d.pts);
+        const pad = d.dk === 'pen' ? this.strokePx() / 2 : 0;
+        li = this.drawingDimensions({x:b.x-pad,y:b.y-pad,w:b.w+2*pad,h:b.h+2*pad},li,z);
+      }
       if (isT && d.pts.length >= 2) {
         const axis=spellAxis({k:d.dk,bw:u.tplWidth,of:d.of,spell:{...this.placementSpell(d.source),range:d.range}},d.pts[0],d.pts[1],grid,p=>this.groundAtPoint(p));
         const tip=mapPoint(axis.b,this.terrainMaps);
@@ -3000,6 +3041,8 @@ export class Board {
 
   /** The resize handle under the pointer, for the one drawing that is selected. */
   private drawingHandles(d:Drawing):ReturnType<typeof handlesOf> {
+    const u = this.ui.data;
+    if (u.tool === 'draw' && (!isInkDrawing(d) || (u.drawTool !== 'select' && u.drawTool !== d.k))) return [];
     if(!isTemplate(d.k)) return handlesOf(d);
     const [a,b]=parsePts(d.p);
     if(!b) return [];
@@ -3033,10 +3076,11 @@ export class Board {
     return solid ? volume.hits(p) : hitDrawing(d,p,tolerance,grid,false,volume.geom);
   }
 
-  private hitDrawingAt(p: Vec, solid: boolean): Drawing | null {
+  private hitDrawingAt(p: Vec, solid: boolean, inkOnly = false): Drawing | null {
     const list = this.client.drawingsSorted().filter((d) => d.k !== 'terrain' && (d.hz == null || this.zonesVisible()));
     const tol = 6 / this.cam.zoom;
     for (let i = list.length - 1; i >= 0; i--) {
+      if (inkOnly && !isInkDrawing(list[i])) continue;
       const d = this.attachedDrawing(list[i]);
       if (this.sourceVisible(d) && this.client.canEditDrawing(d) && this.drawingHit(d,p,tol,solid)) return d;
     }
@@ -3046,6 +3090,23 @@ export class Board {
   private startDraw(w: Vec, e: PointerEvent) {
     if (!this.client.canDo('draw')) { this.cb.onNotice('Drawing is turned off for players.', 'error'); return; }
     const tool = this.ui.data.drawTool;
+    if (tool === 'select') {
+      const hit = this.hitDrawingAt(w, true, true);
+      const scene = this.client.scene;
+      const ids = new Set([...this.ui.data.drawSel].filter(id => {
+        const item = scene?.draws.get(id);
+        return item && isInkDrawing(item) && this.client.canEditDrawing(item);
+      }));
+      if (!hit) { if (!e.shiftKey) this.ui.selectDrawings([]); return; }
+      if (e.shiftKey && ids.has(hit.id)) ids.delete(hit.id);
+      else {
+        if (!e.shiftKey && !ids.has(hit.id)) ids.clear();
+        ids.add(hit.id);
+      }
+      this.ui.selectDrawings(ids);
+      if (ids.has(hit.id)) this.drag = {kind:'drawmove',ids:[...ids],start:w,dx:0,dy:0,moved:false};
+      return;
+    }
     if (tool === 'text') {
       const hit = this.hitDrawingAt(w, true);
       if (hit && hit.k === 'text') this.startTextEdit(hit);
@@ -3596,6 +3657,12 @@ export class Board {
   }
 
   // ------------------------------------------------------------------ text
+  private editingText = '';
+  setEditingText(value: string) {
+    if (this.editingText === value) return;
+    this.editingText = value;
+    this.invalidate();
+  }
   /** Style for text that is about to be written: the colour, font and size picked in the Draw panel. */
   textDefaults(): Pick<Drawing, 'color' | 'fs' | 'font' | 'b' | 'i' | 'u' | 'ho'> {
     const u = this.ui.data;

@@ -16,7 +16,7 @@ export interface SavedToken {
 }
 
 /** things that belong to one place on one map, not to the token itself */
-const LEAVE_OUT = ['x', 'y', 'z', 'ownerUid', 'hpPct', 'hpNow', 'hpCap', 'locked', 'hidden', 'fly', 'elev', 'cid'];
+const LEAVE_OUT = ['x', 'y', 'z', 'ownerUid', 'gmOnly', 'hpPct', 'hpNow', 'hpCap', 'locked', 'hidden', 'fly', 'elev', 'cid'];
 
 export function cleanSavedName(raw: unknown): string {
   return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_SAVED_NAME) : '';

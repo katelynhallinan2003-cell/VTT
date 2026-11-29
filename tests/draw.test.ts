@@ -222,12 +222,21 @@ describe('text', () => {
 });
 
 describe('handles and resizing', () => {
+  it('resizes ink from a fixed corner, including its stroke and one-point marks', () => {
+    for (const p of ['10,10,30,20,20,40', '10,10,30,10', '10,10']) {
+      const mark = d({ k:'pen', p, w:4 });
+      const b = drawingBounds(mark);
+      const patch = resizeDrawing(mark, 'se', {x:b.x+2*b.w,y:b.y+2*b.h}, {grid});
+      expect(drawingBounds({...mark,...patch})).toEqual({...b,w:b.w*2,h:b.h*2});
+      expect(patch.w).toBe(8);
+    }
+  });
   const box = d({ k: 'rect', p: '100,100,300,200' });
-  it('a box has eight handles, a line two, a template one, a pen none', () => {
+  it('boxes and ink have eight handles, lines two, templates and text one', () => {
     expect(handlesOf(box)).toHaveLength(8);
     expect(handlesOf(d({ k: 'line', p: '0,0,50,50' })).map((h) => h.id)).toEqual(['a', 'b']);
     expect(handlesOf(d({ k: 'cone', p: '0,0,100,0' })).map((h) => h.id)).toEqual(['b']);
-    expect(handlesOf(d({ k: 'pen', p: '0,0,5,5,9,9' }))).toEqual([]);
+    expect(handlesOf(d({ k: 'pen', p: '0,0,5,5,9,9' }))).toHaveLength(8);
     expect(handlesOf(d({ k: 'text', p: '10,10', txt: 'Hi' })).map((h) => h.id)).toEqual(['se']);
   });
   it('dragging an edge moves only that edge', () => {

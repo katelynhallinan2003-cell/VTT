@@ -10,7 +10,7 @@ function readSpellDefaults() {
 }
 
 export type Tool = 'select' | 'grid' | 'scale' | 'fog' | 'draw' | 'template' | 'ruler' | 'height' | 'wall' | 'light';
-export type DrawTool = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'erase';
+export type DrawTool = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'erase' | 'select';
 export type TemplateKind = 'cone' | 'cube' | 'sphere' | 'emanation' | 'beam';
 export type StrokeSize = 'thin' | 'medium' | 'thick';
 export type FogShape = 'rect' | 'poly' | 'brush';
@@ -172,7 +172,7 @@ export class UiState {
     selection: new Set(), mapSelected: false, extraSel: null, dmPreview: false, zoom: 1, status: null,
     fogExcluded: new Set(), fogEyes: null,
     dockTab: null,
-    drawTool: readStr('vtt-draw-tool', 'pen', ['pen', 'line', 'arrow', 'rect', 'ellipse', 'text', 'erase'] as const),
+    drawTool: readStr('vtt-draw-tool', 'pen', ['pen', 'line', 'arrow', 'rect', 'ellipse', 'text', 'erase', 'select'] as const),
     tplKind: readStr('vtt-tpl-kind', 'cone', ['cone', 'cube', 'sphere', 'emanation', 'beam'] as const),
     drawColor: (() => { try { return localStorage.getItem('vtt-draw-color') || '#e03131'; } catch { return '#e03131'; } })(),
     drawSize: readStr('vtt-draw-size', 'medium', ['thin', 'medium', 'thick'] as const),

@@ -127,6 +127,7 @@ function makeDb(perm: Record<string, boolean> = allTrue) {
             meta: { name: 'Live' },
             tokens: {
               free: { x: 1, y: 1 },
+              nobody: { x: 1, y: 1, gmOnly: true },
               mine: { x: 1, y: 1, ownerUid: 'p1' },
               theirs: { x: 1, y: 1, ownerUid: 'p2' },
               locked: { x: 1, y: 1, ownerUid: 'p1', locked: true },
@@ -261,6 +262,13 @@ describe('security rules: tokens with permissive settings', () => {
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/free/y`, 50)).toBe(true);
     expect(can(db, p2, 'write', `${T}/scenes/S1/tokens/locked/x`, 50)).toBe(false);
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/locked/x`, 50)).toBe(false);
+  });
+  it('Nobody stays GM-only even at a trusting table', () => {
+    const path = `${T}/scenes/S1/tokens/nobody`;
+    expect(can(db, p1, 'write', path + '/x', 50)).toBe(false);
+    expect(can(db, p1, 'write', path + '/ownerUid', 'p1')).toBe(false);
+    expect(can(db, p1, 'write', path, null)).toBe(false);
+    expect(can(db, dm, 'write', path, { x: 1, y: 1, ownerUid: 'p1' })).toBe(true);
   });
   it('players cannot steal a token someone else controls', () => {
     expect(can(db, p1, 'write', `${T}/scenes/S1/tokens/theirs/ownerUid`, 'p1')).toBe(false);

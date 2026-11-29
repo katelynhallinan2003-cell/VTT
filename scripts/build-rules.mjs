@@ -19,11 +19,11 @@ const dmOnly = { '.read': `auth != null && ${OWNER}`, '.write': `auth != null &&
 const readAllWriteOwner = { '.read': 'auth != null', '.write': `auth != null && ${OWNER}` };
 
 // A player may create a token that names themselves as owner.
-const CREATE = `!data.exists() && newData.exists() && newData.child('ownerUid').val() === auth.uid && ${perm('playersCreateTokens')}`;
+const CREATE = `newData.child('gmOnly').val() !== true && !data.exists() && newData.exists() && newData.child('ownerUid').val() === auth.uid && ${perm('playersCreateTokens')}`;
 // ...or change / delete a token that is unlocked and either theirs, unclaimed (claiming it), or movable-by-anyone.
 const MAY_TOUCH = `(${perm('playersMoveAnyToken')} || data.child('ownerUid').val() === auth.uid || (!data.child('ownerUid').exists() && newData.child('ownerUid').val() === auth.uid))`;
 const MAY_DELETE = `(newData.exists() || ${perm('playersDeleteAnyToken')} || data.child('ownerUid').val() === auth.uid)`;
-const EDIT = `data.exists() && data.child('locked').val() !== true && ${MAY_TOUCH} && ${MAY_DELETE}`;
+const EDIT = `data.child('gmOnly').val() !== true && newData.child('gmOnly').val() !== true && data.exists() && data.child('locked').val() !== true && ${MAY_TOUCH} && ${MAY_DELETE}`;
 
 const rules = {
   rules: {

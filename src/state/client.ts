@@ -731,6 +731,7 @@ export class TableClient {
   }
 
   sharesSight(token: Token, viewers: readonly string[] | null = this.isDM ? null : [this.playerIdentity(this.uid)]): boolean {
+    if (token.gmOnly) return false;
     if (viewers === null) return true;
     return viewers.length > 0 && (!!this.scene?.meta?.fog.partyVision || !token.ownerUid || viewers.includes(this.playerIdentity(token.ownerUid)));
   }
@@ -783,7 +784,7 @@ export class TableClient {
     const z = Math.max(0, ...[...(this.scene?.tokens.values() ?? [])].map((t) => t.z)) + 1;
     const hidden = this.isDM && !!partial.hidden;
     const token = normalizeToken(id, { ...partial, z }, hidden);
-    if (!this.isDM) { token.ownerUid = this.uid; token.hp = token.maxHp = null; token.tempHp = 0; } // players may only create tokens they own, and never set hit points
+    if (!this.isDM) { token.gmOnly = undefined; token.ownerUid = this.uid; token.hp = token.maxHp = null; token.tempHp = 0; } // players may only create tokens they own, and never set hit points
     Object.assign(token, publicHp(token.hpShow, token.hp, token.maxHp));
     const updates: Record<string, any> = { [this.tokenPath(token)]: tokenToWire(token) };
     if (token.hp != null && token.maxHp != null) updates[this.hpPath(id)] = hpWire(token.hp, token.maxHp, token.tempHp);
@@ -843,6 +844,9 @@ export class TableClient {
   async updateToken(id: string, patch: Partial<Omit<Token, 'id'>>): Promise<void> {
     const cur = this.scene?.tokens.get(id);
     if (!cur || !this.viewSceneId) return;
+    if (!this.isDM && (cur.gmOnly || 'gmOnly' in patch)) return;
+    // Reassignment through a menu or a restored edit releases the explicit Nobody state.
+    if (this.isDM && 'ownerUid' in patch && cur.gmOnly && !('gmOnly' in patch)) patch = {...patch, gmOnly:false};
     const nextAll: Token = { ...cur, ...patch, id: cur.id };
     const hideChange = patch.hidden !== undefined && patch.hidden !== cur.hidden;
     // a token that has to change place (hidden or revealed, or turned into or out of a light) is rewritten whole
@@ -884,6 +888,7 @@ export class TableClient {
       if (!cur) continue;
       const prev: Record<string, unknown> = {};
       for (const k of Object.keys(patch)) prev[k] = (cur as any)[k] ?? null;
+      if (this.isDM && 'ownerUid' in patch) prev.gmOnly = cur.gmOnly ?? null;
       before.push({ id, prev: prev as Partial<Omit<Token, 'id'>> });
     }
     await Promise.all(ids.map((id) => this.updateToken(id, patch)));
@@ -903,7 +908,7 @@ export class TableClient {
     if (opts.teleport) for (const m of moves) this.noTrail.add(m.id); // this move is a jump: it does not clear the ground it passes over
     for (const m of moves) {
       const t = this.scene?.tokens.get(m.id);
-      if (!t) continue;
+      if (!t || !this.canDo('move',t)) continue;
       const base = this.tokenPath(t);
       updates[`${base}/x`] = tokenCoordinate(m.x);
       updates[`${base}/y`] = tokenCoordinate(m.y);
@@ -1703,7 +1708,7 @@ export class TableClient {
       .map(t => [t.x,t.y,t.size,t.elev,t.fly,t.light!.b,t.light!.d].join(',')).join('|') : '';
     for (const id of this.trails.keys()) if (!s.tokens.has(id)) this.trails.delete(id);
     for (const t of s.tokens.values()) {
-      if (sightRadiusPx(t, g) <= 0 || t.hidden) { this.trails.delete(t.id); continue; }
+      if (t.gmOnly || sightRadiusPx(t, g) <= 0 || t.hidden) { this.trails.delete(t.id); continue; }
       const owner = !m.fog.partyVision && t.ownerUid ? this.playerIdentity(t.ownerUid) : null;
       const sight = [t.sight,t.dv,t.size,t.fly,t.elev,this.gridAt(t).cell,m.light.ambient,m.light.edge,m.fog.gradientVision,s.wallRev,this.exploreGroundRev,lamps].join('|');
       const here = { x: t.x, y: t.y };

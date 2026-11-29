@@ -172,6 +172,7 @@ export function normalizeToken(id: string, raw: any, hidden: boolean): Token {
     initBonus: Math.min(99, Math.max(-99, Math.round(num(t.initBonus, 0)))),
     fx: normalizeFx(t.fx),
     ownerUid: typeof t.ownerUid === 'string' ? t.ownerUid : null,
+    gmOnly: t.gmOnly === true || undefined,
     cid: typeof t.cid === 'string' && t.cid ? t.cid.slice(0, 40) : null,
     hidden,
     locked: bool(t.locked, false),

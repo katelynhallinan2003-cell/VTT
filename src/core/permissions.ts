@@ -77,11 +77,11 @@ export function can(ctx: PermCtx, action: Action, token?: Token): boolean {
     case 'measure': return ctx.perm.playersMeasure;
     case 'create': return ctx.perm.playersCreateTokens;
     // a torch or other light-only mark is a prop, never a character a player can take
-    case 'claim': return !!token && token.ownerUid === null && !token.locked && !token.hidden && !isLightMark(token);
+    case 'claim': return !!token && !token.gmOnly && token.ownerUid === null && !token.locked && !token.hidden && !isLightMark(token);
     case 'move':
     case 'edit':
-      return !!token && !token.locked && !token.hidden && (own || ctx.perm.playersMoveAnyToken);
+      return !!token && !token.gmOnly && !token.locked && !token.hidden && (own || ctx.perm.playersMoveAnyToken);
     case 'delete':
-      return !!token && !token.locked && !token.hidden && (own || ctx.perm.playersDeleteAnyToken);
+      return !!token && !token.gmOnly && !token.locked && !token.hidden && (own || ctx.perm.playersDeleteAnyToken);
   }
 }

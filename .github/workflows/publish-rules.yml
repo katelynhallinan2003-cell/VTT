@@ -2,9 +2,8 @@ name: Publish database rules
 
 # Publishes database.rules.json to the Firebase Realtime Database when it changes on main.
 # Sign-in is keyless (Workload Identity Federation): no password or key file is stored anywhere.
-# One-time Google Cloud setup: scripts/setup-firebase-deploy.sh. The two identifiers it prints go in
-# the repository variables GCP_WIF_PROVIDER and GCP_DEPLOY_SA (Settings > Secrets and variables > Actions > Variables).
-# Until they are set this workflow does nothing and passes.
+# One-time Google Cloud setup (done 2026-11-28): scripts/setup-firebase-deploy.sh. The two identifiers it printed
+# are the defaults in `env` below; the repository variables GCP_WIF_PROVIDER and GCP_DEPLOY_SA override them.
 
 on:
   push:
@@ -24,8 +23,10 @@ concurrency:
 
 env:
   FIREBASE_DATABASE_URL: https://vttproject-6df2f-default-rtdb.firebaseio.com
-  WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
-  DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+  # Not secrets: these only name the account and provider. Google accepts tokens from main of this repo only.
+  # A repository variable of the same name overrides them.
+  WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER || 'projects/259104244357/locations/global/workloadIdentityPools/vtt-github/providers/vtt-github-main' }}
+  DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA || 'github-rules-deployer@vttproject-6df2f.iam.gserviceaccount.com' }}
 
 jobs:
   publish:

@@ -268,16 +268,16 @@ check('Clear all heights removes brush and box ground', (await areas()).length =
 // A gridless scene always uses a round brush, including after a gridded ramp or with Alt held.
 await dm.evaluate(async () => {
   const { board, ui } = window.__vtt;
-  ui.set({ heightMode: 'paint', heightSnap: true, heightFt: 15, heightAdds: false, heightBrush: 6 });
+  ui.set({ heightMode: 'paint', heightSnap: true, heightFt: 15, heightAdds: false, heightBrush: 4 });
   await board.chooseGridOverlay('none');
 });
 await dm.getByText('Brush diameter (ft)', { exact: true }).waitFor();
-check('gridless has a calibrated brush and no cell-fill or ramp controls', await dm.locator('.flyout .chips button.on').first().innerText() === String(6 * grid.ft) && await dm.getByText(/^Fill whole/).count() === 0 && await dm.locator('.flyout button', { hasText: /^Ramp$/ }).count() === 0);
+check('gridless has a calibrated brush and no cell-fill or ramp controls', await dm.locator('.flyout .chips button.on').first().innerText() === String(4 * grid.ft) && await dm.getByText(/^Fill whole/).count() === 0 && await dm.locator('.flyout button', { hasText: /^Ramp$/ }).count() === 0);
 const gx = cx(12) + cell * 0.28, gy = cy(11) + cell * 0.23;
 await drag([gx, gy], [gx, gy], { alt: true });
 ts = await terrain();
-check('wide gridless dab is centred at the pointer and keeps its full diameter', ts.length === 1 && !ts[0].hc && Math.abs(ts[0].w - cell * 6) < 0.5 && Math.abs(pts(ts[0].p)[0][0] - gx) < 2);
-check('gridless brush has a round edge', await ground(gx + cell * 2.8, gy) === 15 && await ground(gx + 2.3 * cell, gy + 2.3 * cell) === 0);
+check('wide gridless dab is centred at the pointer and keeps its full diameter', ts.length === 1 && !ts[0].hc && Math.abs(ts[0].w - cell * 4) < 0.5 && Math.abs(pts(ts[0].p)[0][0] - gx) < 2);
+check('gridless brush has a round edge', await ground(gx + cell * 1.8, gy) === 15 && await ground(gx + 1.6 * cell, gy + 1.6 * cell) === 0);
 await dm.getByRole('button', { name: 'Added on top', exact: true }).click();
 await dm.locator('.ht-card .numf input').fill('-10');
 await dm.locator('.ht-card .numf input').blur();

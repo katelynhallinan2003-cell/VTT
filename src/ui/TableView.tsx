@@ -23,7 +23,7 @@ import { AutoHeightModal } from './autoHeight';
 import { AutoLightsModal } from './autoLights';
 import { DetectWallsModal } from './detectWalls';
 import { DrawFlyout, DrawInspector, HeightFlyout, RulerFlyout, TemplateFlyout, TestMoveBar, TextEditor, WallFlyout } from './drawTools';
-import { AdvancedFog, Dock, Rail, TokenTag } from './panels';
+import { AdvancedFog, FogPlayers, Dock, Rail, TokenTag } from './panels';
 import { InitPopup, InitStrip } from './initiative';
 import { EffectsWindow } from './effects';
 import { TokenEditorModal } from './tokenEditor';
@@ -52,7 +52,6 @@ const Icon = (props: { d: string; size?: number }) => (
 const ICONS = {
   select: 'M5 3l14 8-6 2-2 6z',
   grid: 'M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16',
-  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   fog: 'M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5zM8 21h8',
   token: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v8M8 12h8',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
@@ -335,6 +334,8 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
   }
 
   const live = client.sceneIsActive;
+  const previewIds = d.dmPreview ? ui.fogViewers(client) : null;
+  const previewNames = previewIds && client.fogPlayers().filter(p => previewIds.includes(client.playerIdentity(p.uid))).map(p => p.name);
   // the DM with no scenes at all gets a big "create your first scene" card (after a short wait, so it does not flash while scenes load)
   const [settled, setSettled] = useState(false);
   useEffect(() => {
@@ -362,7 +363,6 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
         {client.isDM && <div class="tool-sep" />}
         {/* the DM's tools for setting a scene up and running a fight */}
         {client.isDM && <ToolBtn icon="grid" label={gridOn ? 'Hide the grid' : 'Show the grid'} hotkey="G" on={gridOn} toggle disabled={!scene?.meta} onClick={() => void client.updateScene({ grid: { visible: !gridOn } })} />}
-        {client.isDM && <ToolBtn icon="eye" label={d.dmPreview ? 'Back to the DM view' : 'Player view: see the map the way your players do'} hotkey="O" on={d.dmPreview} onClick={() => ui.set({ dmPreview: !d.dmPreview })} />}
         {client.isDM && <ToolBtn icon="fog" label="Fog of war" hotkey="F" on={d.tool === 'fog'} onClick={() => ui.set({ tool: d.tool === 'fog' ? 'select' : 'fog' })} />}
         {client.isDM && <ToolBtn icon="wall" label="Walls: draw walls, doors and windows" hotkey="B" on={d.tool === 'wall'} onClick={() => ui.set({ tool: d.tool === 'wall' ? 'select' : 'wall' })} />}
         {client.isDM && <ToolBtn icon="height" label="Heights: draw high and low ground" hotkey="H" on={d.tool === 'height'} onClick={() => ui.set({ tool: d.tool === 'height' ? 'select' : 'height' })} />}
@@ -413,12 +413,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
               <input type="range" min={0.5} max={8} step={0.5} value={d.brushSize} onInput={(e) => ui.set({ brushSize: Number((e.target as HTMLInputElement).value) })} /></label>
           )}
           <p class="hint">{d.fogShape === 'poly' ? 'Click points, then click the first point, double-click or press Enter to finish.' : d.fogShape === 'brush' ? 'Hold and drag to paint.' : 'Drag a box.'}</p>
-          <div class="row wrap">
-            <button class="btn small" onClick={() => void client.undoFog()}>Undo</button>
-            <button class="btn small" title="Cover the map except where tokens can see" onClick={() => void client.resetFog('hidden')}>Hide everything</button>
-            <button class="btn small" onClick={() => void client.resetFog('clear')}>Reveal everything</button>
-          </div>
-          <label class="toggle"><input type="checkbox" checked={d.dmPreview} onChange={(e) => ui.set({ dmPreview: (e.target as HTMLInputElement).checked })} /><span class="toggle-text">Preview as players</span></label>
+          <FogPlayers client={client} ui={ui} />
           <AdvancedFog client={client} />
         </div>
       )}
@@ -487,7 +482,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
       {client.isDM && !live && client.viewSceneId && <div class="corner-chip warn" title="Players can't see this scene until you summon them or move the table onto it.">Hidden from players</div>}
       {/* ---------------- top middle: things that hang from the top edge, one under the other so none covers another */}
       <div class="topstack" ref={topRef}>
-        {client.isDM && d.dmPreview && <div class="topchip">Previewing what players see <button class="link" onClick={() => ui.set({ dmPreview: false })}>Stop</button></div>}
+        {client.isDM && d.dmPreview && <div class="topchip">{previewNames?.length ? `Previewing as ${previewNames.join(", ")}` : "Previewing what players see"} <button class="link" onClick={() => ui.set({ dmPreview: false })}>Stop</button></div>}
         <TestMoveBar ui={ui} board={board} />
         {mapError && <div class="banner error">{mapError} <button class="btn small" onClick={() => board?.retryMap()}>Try again</button></div>}
         {client.lastError && client.isDM && <div class="banner error">Database error: {client.lastError}</div>}

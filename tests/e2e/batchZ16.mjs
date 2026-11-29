@@ -72,18 +72,12 @@ off = await offCentre();
 check('and still are on a 1366 by 768 screen', off.length >= 1 && off.every((x) => x <= 2), JSON.stringify(off));
 await dm.screenshot({ path: '/tmp/shots/z16-bar.png', clip: { x: 0, y: 0, width: 760, height: 90 } });
 
-// ---- #67: a Player view button, between the grid and fog buttons
-const order = await dm.evaluate(() => [...document.querySelectorAll('.toolbar .tool')].map((b) => b.getAttribute('aria-label')));
-const iGrid = order.findIndex((t) => /the grid$/.test(t || '')), iEye = order.findIndex((t) => /^Player view/.test(t || '')), iFog = order.findIndex((t) => t === 'Fog of war');
-check('the toolbar has a Player view button, right between the grid and fog buttons', iGrid >= 0 && iEye === iGrid + 1 && iFog === iEye + 1, JSON.stringify(order));
+// Player previews live in Fog; O remains available with the toolbar closed.
+check('the dedicated preview button is gone', await dm.locator('.toolbar .tool[aria-keyshortcuts="O"]').count() === 0);
 const bar = await dm.locator('.toolbar').boundingBox();
-check('and the toolbar still fits a 768 pixel high screen', !!bar && bar.y + bar.height <= 768, JSON.stringify(bar));
-const eye = dm.locator('.toolbar .tool[aria-keyshortcuts="O"]');
-check('it shows its key in the tip', /\(O\)/.test((await eye.getAttribute('data-tip')) || ''));
-await eye.click();
-await sleep(300);
-check('clicking it previews what players see', await dm.evaluate(() => window.__vtt.ui.data.dmPreview));
-check('and the button shows it is on, and says how to go back', (await eye.getAttribute('class')).includes('on') && (await dm.locator('.toolbar .tool[aria-label="Back to the DM view"]').count()) === 1);
+check('the toolbar fits a 768 pixel high screen', !!bar && bar.y + bar.height <= 768, JSON.stringify(bar));
+await dm.keyboard.press('o');
+await dm.waitForFunction(() => window.__vtt.ui.data.dmPreview);
 check('the top note says so too', (await dm.locator('.topchip', { hasText: 'Previewing what players see' }).count()) === 1);
 await dm.screenshot({ path: '/tmp/shots/z16-eye-on.png' });
 await dm.keyboard.press('o');

@@ -31,9 +31,53 @@ import { PlayersPanel } from './modals';
 
 export function AdvancedFog({ client }: { client: TableClient }) {
   return <details><summary>Advanced</summary>
+    <Toggle label="Party shares vision" checked={!!client.scene?.meta?.fog.partyVision}
+      onChange={partyVision => { void client.updateScene({ fog: { partyVision } }); }} />
     <Toggle label="Elevation gradients block vision" checked={!!client.scene?.meta?.fog.gradientVision}
       onChange={gradientVision => { void client.updateScene({ fog: { gradientVision } }); }} />
   </details>;
+}
+
+export function FogPlayers({ client, ui }: { client: TableClient; ui: UiState }) {
+  const d = useUi(ui);
+  const players = client.fogPlayers();
+  const targets = ui.fogTargets(client);
+  const eyes = new Set(d.dmPreview ? ui.fogViewers(client) ?? players.map(p => client.playerIdentity(p.uid)) : []);
+  return <>
+    <div class="row wrap">
+      <button class="btn small" disabled={targets?.length === 0} onClick={() => void client.resetFog('hidden', targets)}>Hide All</button>
+      <button class="btn small" disabled={targets?.length === 0} onClick={() => void client.resetFog('clear', targets)}>Reveal All</button>
+    </div>
+    <div class="fog-players" role="group" aria-label="Fog players">
+      <span class="field-label">Players</span>
+      {players.length === 0 && <span class="hint">Players appear here when they join.</span>}
+      {players.map(p => {
+        const id = client.playerIdentity(p.uid), open = eyes.has(id);
+        return <div class="fog-player" key={id}>
+          <label title={`Edit fog for ${p.name}`}>
+            <input type="checkbox" checked={!d.fogExcluded.has(id)} onChange={() => {
+              const excluded = new Set(d.fogExcluded);
+              if (excluded.has(id)) excluded.delete(id); else excluded.add(id);
+              ui.set({fogExcluded:excluded});
+            }} />
+            <span class="dot" style={{background:p.color}} /><span>{p.name}</span>
+          </label>
+          <button class={`icon-btn ${open ? 'on' : ''}`} aria-pressed={open}
+            aria-label={`Preview as ${p.name}`} title={`${open ? 'Stop previewing' : 'Preview as'} ${p.name}`}
+            onClick={() => {
+              const next = new Set(eyes);
+              if (open) next.delete(id); else next.add(id);
+              ui.set({dmPreview:next.size > 0, fogEyes:next});
+            }}>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              {open ? <><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></> :
+                <path d="M3 9q9 11 18 0M5 12l-2 3m6-1-1 3m7-3 1 3m3-5 2 3" />}
+            </svg>
+          </button>
+        </div>;
+      })}
+    </div>
+  </>;
 }
 
 /** Wraps a callback in a throttle that always uses the latest closure. */
@@ -361,7 +405,7 @@ function FitGrid(props: { client: TableClient; board: Board | null; meta: SceneM
         <div class="row wrap">
           {hasPic && <button class="btn small primary" disabled={busy || !board} onClick={() => void find()}>{busy ? 'Looking…' : cut ? 'Look again' : 'Find and hide it'}</button>}
           {hasPic && <button class={`btn small ${d.tool === 'scale' ? 'primary' : ''}`} onClick={() => ui.set({ tool: d.tool === 'scale' ? 'select' : 'scale' })}>Set scale with two points</button>}
-          <button class={`btn small ${d.tool === 'grid' ? 'primary' : ''}`} onClick={() => ui.set({ tool: d.tool === 'grid' ? 'select' : 'grid' })}>
+        <button class={`btn small ${d.tool === 'grid' ? 'primary' : ''}`} onClick={() => ui.set({ tool: d.tool === 'grid' ? 'select' : 'grid' })}>
             {d.tool === 'grid' ? (hex ? 'Drag a box around some hexes…' : 'Drag a box over the grid squares…') : 'Draw a box to set the grid'}
           </button>
         </div>
@@ -501,12 +545,8 @@ export function ScenePanel(props: { client: TableClient; ui: UiState; board: Boa
             <SightAll client={client} />
           </>
         )}
-        <div class="row wrap">
-          <button class="btn small" title="Cover the map except where tokens can see" onClick={() => void client.resetFog('hidden')}>Hide everything</button>
-          <button class="btn small" onClick={() => void client.resetFog('clear')}>Reveal everything</button>
-          <button class={`btn small ${d.tool === 'fog' ? 'primary' : ''}`} onClick={() => ui.set({ tool: d.tool === 'fog' ? 'select' : 'fog' })}>Fog tool (F)</button>
-        </div>
-        <Toggle checked={d.dmPreview} onChange={(v) => ui.set({ dmPreview: v })} label="Preview as players" hint="See the fog, the dark and hidden tokens the way your players do." />
+        <button class={`btn small ${d.tool === 'fog' ? 'primary' : ''}`} onClick={() => ui.set({ tool: d.tool === 'fog' ? 'select' : 'fog' })}>Fog tool (F)</button>
+        <FogPlayers client={client} ui={ui} />
         <AdvancedFog client={client} />
       </Section>
 

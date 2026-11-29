@@ -92,6 +92,7 @@ export class FogMask {
   private key = '';
   /** whether any ground has been marked as explored (nothing to put together otherwise) */
   private hasSeen = false;
+  private individual = new Map<string, FogMask>();
   scale = 1;
   origin: Vec = { x: 0, y: 0 };
   worldW = 0;
@@ -106,11 +107,72 @@ export class FogMask {
 
   clear() {
     this.key = '';
+    this.individual.clear();
     this.hasCover = false;
+  }
+
+  /** A preview with several eyes open shows the union of those players' finished masks.
+   * A Hide painted for one person must never cover a teammate's clear ground. */
+  syncViewers(ops: [string, FogOp][], settings: FogSettings, rect: Rect, viewers: string[] | null, roster: string[]): boolean {
+    const filtered = (ids: string[] | null) => ops.filter(([,op]) =>
+      (!op.players || ids === null || op.players.some(id => ids.includes(id))) &&
+      (!op.viewer || settings.partyVision || ids === null || ids.includes(op.viewer)));
+    const ids = viewers ?? roster;
+    const privateEdits = ops.some(([,op]) => op.players);
+    if (!ids.length && viewers !== null) {
+      this.individual.clear();
+      return this.sync([], {...settings,base:'hidden'}, rect);
+    }
+    if (ids.length < 2 || !privateEdits) {
+      this.individual.clear();
+      const audience = privateEdits && ids.length ? ids : viewers;
+      return this.sync(filtered(audience), settings, rect);
+    }
+    let changed = this.individual.size !== ids.length;
+    for (const id of this.individual.keys()) if (!ids.includes(id)) this.individual.delete(id);
+    for (const id of ids) {
+      let mask = this.individual.get(id);
+      if (!mask) { mask = new FogMask(); this.individual.set(id, mask); changed = true; }
+      if (mask.sync(filtered([id]), settings, rect)) changed = true;
+    }
+    if (!changed) return false;
+    const masks = [...this.individual.values()], first = masks[0];
+    this.key = ''; // switching to one eye must rebuild the single-player mask
+    this.applied = [];
+    this.origin = first.origin;
+    this.scale = first.scale;
+    this.worldW = first.worldW;
+    this.worldH = first.worldH;
+    for (const canvas of [this.canvas,this.fogCanvas,this.seenCanvas]) {
+      if (canvas.width !== first.canvas.width) canvas.width = first.canvas.width;
+      if (canvas.height !== first.canvas.height) canvas.height = first.canvas.height;
+    }
+    this.fogCtx.globalCompositeOperation = this.seenCtx.globalCompositeOperation = 'copy';
+    this.fogCtx.drawImage(first.fogCanvas,0,0);
+    this.seenCtx.drawImage(first.seenCanvas,0,0);
+    this.fogCtx.globalCompositeOperation = 'destination-in';
+    this.seenCtx.globalCompositeOperation = 'source-over';
+    for (const mask of masks.slice(1)) {
+      this.fogCtx.drawImage(mask.fogCanvas,0,0);
+      this.seenCtx.drawImage(mask.seenCanvas,0,0);
+    }
+    this.fogCtx.globalCompositeOperation = 'source-over';
+    this.hasCover = masks.every(m => m.hasCover);
+    this.hasSeen = masks.some(m => m.hasSeen);
+    this.coverTiles.clear();
+    this.compose();
+    return true;
   }
 
   /** Returns true if the canvas content changed. */
   sync(ops: [string, FogOp][], settings: FogSettings, rect: Rect, maxSide = 2048): boolean {
+    // A targeted Hide All / Reveal All establishes a new base only for its recipients.
+    for (let i = ops.length - 1; i >= 0; i--) {
+      if (ops[i][1].t !== 'all') continue;
+      settings = { ...settings, base: ops[i][1].m === 'h' ? 'hidden' : 'clear' };
+      ops = ops.slice(i + 1);
+      break;
+    }
     const scale = Math.min(1, maxSide / Math.max(rect.w, rect.h, 1));
     const w = Math.max(1, Math.ceil(rect.w * scale));
     const h = Math.max(1, Math.ceil(rect.h * scale));

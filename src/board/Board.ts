@@ -567,6 +567,7 @@ export class Board {
     const scene = c.scene;
     if (scene !== this.sceneRef) this.onSceneChanged(scene);
     if (!scene) return;
+    this.refreshFogAudience();
 
     const permKey = JSON.stringify(c.settings.perm) + c.sceneIsActive;
     if (permKey !== this.seenPerm) { this.seenPerm = permKey; this.dirty = true; }
@@ -623,9 +624,7 @@ export class Board {
       this.reconcileTokens();
       this.dirty = true;
     }
-    const identity = c.playerIdentity(c.uid);
-    if (scene.fogRev !== this.seenFogRev || identity !== this.fogIdentity) {
-      this.fogIdentity = identity;
+    if (scene.fogRev !== this.seenFogRev) {
       this.seenFogRev = scene.fogRev;
       this.updateFog();
     }
@@ -1015,7 +1014,7 @@ export class Board {
     const entries=[], sceneKey=this.sightSceneKey();
     for(const raw of scene.draws.values()) {
       const d=this.attachedDrawing(raw);
-      if(!isTemplate(d.k) || !this.sourceVisible(d) || (d.pv && d.uid!==this.client.uid && (!this.client.isDM || preview))) continue;
+      if(!isTemplate(d.k) || !this.sourceVisible(d) || !this.canSeeDrawing(d)) continue;
       let cached=this.spellVolumes.get(raw);
       if (!cached || cached.sceneKey!==sceneKey || cached.points!==d.p || cached.start!==d.spell?.start || cached.width!==d.of) {
         const [a,b]=parsePts(d.p);
@@ -1074,6 +1073,14 @@ export class Board {
     }
     if (t.hpShow === 'off' || t.hpPct == null) return null;
     return { pct: t.hpPct, bar: t.hpShow === 'bar' || t.hpShow === 'numbers', nums: t.hpShow === 'numbers' && t.hpNow != null && t.hpCap != null ? { now: t.hpNow, cap: t.hpCap } : undefined };
+  }
+
+  private canSeeDrawing(d: Drawing) {
+    if (!d.pv) return true;
+    const c = this.client;
+    if (!c.isDM) return d.uid === c.uid;
+    if (!this.ui.data.dmPreview) return true;
+    return (this.fogViewers ?? this.fogRoster).includes(c.playerIdentity(d.uid));
   }
 
   private visibleToViewer(t: Token) { return !t.hidden || (this.client.isDM && !this.ui.data.dmPreview); }
@@ -1167,7 +1174,7 @@ export class Board {
     const scene = this.client.scene;
     if (!scene) return;
     const grid = this.client.grid;
-    const templates=[...scene.draws.values()].filter(d=>d.td && this.sourceVisible(d) && isTemplate(d.k) && (!d.pv || (this.client.isDM && !this.ui.data.dmPreview) || d.uid===this.client.uid));
+    const templates=[...scene.draws.values()].filter(d=>d.td && this.sourceVisible(d) && isTemplate(d.k) && this.canSeeDrawing(d));
     const w = templates.length ? this.wallsForSpells() : undefined;
     const spell = w ? templateRoughDraws(templates.map(d=>this.attachedDrawing(d)), grid, w.segs, w.ground,w.maps,w.openings) : [];
     const next = roughOf(spell.length ? [...scene.draws.values(), ...spell] : scene.draws.values(), grid);
@@ -1772,7 +1779,7 @@ export class Board {
   visionNow(): { id: string; x: number; y: number; r: number; alt?: number }[] {
     const meta = this.client.scene?.meta;
     if (!meta || !meta.fog.enabled || !meta.fog.vision) return [];
-    const toks = [...this.views.values()].filter((v) => !v.token.hidden && this.client.sharesSight(v.token));
+    const toks = [...this.views.values()].filter((v) => !v.token.hidden && this.client.sharesSight(v.token, this.fogViewers));
     const circles = visionCircles(toks.map((v) => v.token), meta.grid, (t) => {
       const v = this.views.get(t.id)!;
       return v.testPos ? { x: v.token.x, y: v.token.y } : v.display;
@@ -1800,7 +1807,7 @@ export class Board {
       const l = t.light ? lightOf(t, g, at, this.sightHeightAt(t.id, at)) : null;
       if (l) lights.push(l);
       const w = viewerOf(t, g, at, this.sightHeightAt(t.id, at));
-      if (w && this.client.sharesSight(t)) viewers.push(w);
+      if (w && this.client.sharesSight(t, this.fogViewers)) viewers.push(w);
     }
     // the marker of a light can be hidden from this viewer (so it has no view here), but its light still shines
     for (const t of scene.tokens.values()) {
@@ -1834,6 +1841,28 @@ export class Board {
   }
 
   private fogIdentity = '';
+  private audienceRev = -1;
+  private audienceUi?: UiState['data'];
+  private fogViewers: string[] | null = null;
+  private fogRoster: string[] = [];
+
+  private refreshFogAudience() {
+    const c = this.client, u = this.ui.data;
+    if (this.audienceRev === c.rev && this.audienceUi === u) return;
+    this.audienceRev = c.rev;
+    this.audienceUi = u;
+    this.fogRoster = c.isDM ? c.fogPlayers().map(p => c.playerIdentity(p.uid)) : [];
+    this.fogViewers = this.ui.fogViewers(c);
+    const key = JSON.stringify([this.fogRoster, this.fogViewers, u.dmPreview, !!c.scene?.meta?.fog.partyVision]);
+    if (key === this.fogIdentity) return;
+    this.fogIdentity = key;
+    this.seenFogRev = this.seenTokensRev = this.seenDrawRev = -1;
+    this.spellCache = undefined;
+    this.brightVision = this.sightAsked = this.sightResult = null;
+    this.fogView?.clearSight();
+    this.dirty = true;
+  }
+
   private maskActors = false;
   private liveTest: ((p: Vec) => boolean) | null = null;
 
@@ -1901,7 +1930,7 @@ export class Board {
       const clip = { x: screen.x - margin, y: screen.y - margin, w: screen.w + 2 * margin, h: screen.h + 2 * margin };
       this.sightAsked = { scene: sceneKey, key, clip };
       const looking = viewers.length ? viewers.map(v => ({ x: v.x, y: v.y, r: v.r, alt: v.alt })) : circles.map(c => ({ x: c.x, y: c.y, r: c.r, alt: c.alt }));
-      const ctx: SightCtx = { ambient: L?.ambient ?? 'bright', dark, fog, dm, feather, lights, viewers };
+      const ctx: SightCtx = { audience: this.fogIdentity, ambient: L?.ambient ?? 'bright', dark, fog, dm, feather, lights, viewers };
       this.sightSolver.request({ viewers: looking, clip, tag: `${feather}|${key}`, ctx, lights: L ? lights.map(l => ({ x: l.x, y: l.y, r: l.r, alt: l.alt })) : undefined });
     }
     if (have && have.scene === sceneKey) { this.renderSight(); return fog ? have.contains : null; }
@@ -1939,7 +1968,7 @@ export class Board {
 
   /** The solver has answered: cut that out of the fog and lay the dark over the map. */
   private onSight(r: SightResult) {
-    if (r.scene !== this.sightSceneKey()) return;
+    if (r.scene !== this.sightSceneKey() || (r.ctx as SightCtx).audience !== this.fogIdentity) return;
     this.sightStats.count++; this.sightStats.total += r.ms; this.sightStats.max = Math.max(this.sightStats.max, r.ms);
     this.sightResult = r;
     this.renderSight(true);
@@ -2272,11 +2301,10 @@ export class Board {
       return;
     }
     const rect = sceneRect(meta) ?? { x: 0, y: 0, w: 2000, h: 1500 };
-    const viewer = this.client.playerIdentity(this.client.uid);
-    const ops = this.client.fogOpsSorted().filter(([, op]) => !op.viewer || this.client.isDM || op.viewer === viewer);
-    const changed = this.fogMask.sync(ops, meta.fog, rect);
+    const ops = this.client.fogOpsSorted();
+    const changed = this.fogMask.syncViewers(ops, meta.fog, rect, this.fogViewers, this.fogRoster);
     if (!this.fogMask.hasCover) {
-      this.client.noteFogClear();
+      if (!ops.some(([,op]) => op.viewer || op.players)) this.client.noteFogClear();
       if (this.fogView) this.fogView.mesh.visible = false;
       this.dirty = true;
       return;
@@ -2882,7 +2910,7 @@ export class Board {
     // ground (boxes, circles and brush strokes with a height) is painted by the terrain layer, not here
     const c = this.client;
     // a template its maker kept private is for them and the DM only
-    const list = c.drawingsSorted().filter((d) => d.hz == null && d.k !== 'terrain' && this.sourceVisible(d) && !(d.pv && (!c.isDM || this.ui.data.dmPreview) && d.uid !== c.uid)).map(d=>this.attachedDrawing(d,true));
+    const list = c.drawingsSorted().filter((d) => d.hz == null && d.k !== 'terrain' && this.sourceVisible(d) && this.canSeeDrawing(d)).map(d=>this.attachedDrawing(d,true));
     const pv = this.drawPreview;
     const move=this.drag;
     if(move?.kind==='drawmove' && move.moved) return list.map(d=>move.ids.includes(d.id) && isTemplate(d.k) && !d.spell?.stick
@@ -3616,6 +3644,7 @@ export class Board {
   }
 
   private startFog(w: Vec, e: PointerEvent) {
+    if (this.ui.fogTargets(this.client)?.length === 0) return;
     const shape = this.ui.data.fogShape;
     if (shape === 'rect') this.drag = { kind: 'rect', start: w, cur: w };
     else if (shape === 'brush') this.drag = { kind: 'brush', pts: [w] };
@@ -3634,7 +3663,7 @@ export class Board {
   private finishPoly() {
     const pts = this.polyPts;
     this.polyPts = [];
-    if (pts.length >= 3) void this.client.addFogOp(polyOp(this.ui.data.fogMode, pts));
+    if (pts.length >= 3) void this.client.addFogOp(polyOp(this.ui.data.fogMode, pts), this.ui.fogTargets(this.client));
     this.invalidate();
   }
 
@@ -3879,11 +3908,11 @@ export class Board {
         const r = normRect(d.start, d.cur);
         if (r.w * this.cam.zoom < 6 || r.h * this.cam.zoom < 6) break;
         if (this.ui.data.tool === 'grid') this.cb.onGridRect(r, gridFromRect(r));
-        else void this.client.addFogOp(rectOp(this.ui.data.fogMode, r));
+        else void this.client.addFogOp(rectOp(this.ui.data.fogMode, r), this.ui.fogTargets(this.client));
         break;
       }
       case 'brush':
-        void this.client.addFogOp(lineOp(this.ui.data.fogMode, d.pts, this.ui.data.brushSize * this.client.grid.cell));
+        void this.client.addFogOp(lineOp(this.ui.data.fogMode, d.pts, this.ui.data.brushSize * this.client.grid.cell), this.ui.fogTargets(this.client));
         break;
       case 'map':
         this.sendMap.flush();
@@ -4096,7 +4125,7 @@ export class Board {
       case 'v': ui.set({ tool: 'select' }); break;
       case 'g': if (c.isDM && c.scene?.meta) void c.updateScene({ grid: { visible: !c.scene.meta.grid.visible } }); break;
       case 'f': if (c.isDM) ui.set({ tool: ui.data.tool === 'fog' ? 'select' : 'fog' }); break;
-      case 'o': if (c.isDM) ui.set({ dmPreview: !ui.data.dmPreview }); break;
+      case 'o': if (c.isDM) ui.setFogPreview(c, !ui.data.dmPreview); break;
       case 'p': if (c.canDo('draw')) ui.set({ tool: ui.data.tool === 'draw' ? 'select' : 'draw' }); break;
       case 'c': if (c.canDo('template')) ui.set({ tool: ui.data.tool === 'template' ? 'select' : 'template' }); break;
       case 'z': this.focusSelection(); break;
@@ -4131,4 +4160,4 @@ function inRing(p: Vec, ring: Float32Array): boolean {
 }
 
 /** What a sight request was made for, handed back with its answer. */
-interface SightCtx { ambient: Ambient; dark: boolean; fog: boolean; dm: boolean; feather: number; lights: LightSrc[]; viewers: Viewer[] }
+interface SightCtx { audience: string; ambient: Ambient; dark: boolean; fog: boolean; dm: boolean; feather: number; lights: LightSrc[]; viewers: Viewer[] }

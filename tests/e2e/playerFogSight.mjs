@@ -41,6 +41,9 @@ const points = await player.evaluate(id => {
 },tokenId);
 // Read the pixels the player actually sees, including the final fog and lighting masks.
 async function samples(at = points) {
+  await player.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await player.waitForFunction(() => window.__vtt.board.sightSettled());
+  await player.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   const png = await player.screenshot();
   return player.evaluate(async ({points,data}) => {
     const img = new Image();
@@ -61,11 +64,11 @@ async function samples(at = points) {
 // This suite measures the live shadow against black. Explored ground has its own pixel test.
 await dm.evaluate(() => window.__vtt.client.updateScene({fog:{explore:false}}, {record:false}));
 const before = await samples();
-await dm.locator('.dock button',{hasText:'Hide everything'}).click();
+await dm.locator('.dock button',{hasText:'Hide All'}).click();
 await player.waitForFunction(() => window.__vtt.client.scene.meta.fog.enabled);
 await sleep(250);
 const bright = await samples();
-check('Hide everything preserves visible artwork inside sight and covers distant ground',
+check('Hide All preserves visible artwork inside sight and covers distant ground',
   bright[0] > 25 && Math.abs(bright[0]-before[0]) < 8 && bright[1] < before[1]-15, JSON.stringify({before,bright}));
 await dm.evaluate(() => window.__vtt.client.updateScene({light:{ambient:'dark'}},{record:false}));
 await player.waitForFunction(() => window.__vtt.client.scene.meta.light.ambient === 'dark');

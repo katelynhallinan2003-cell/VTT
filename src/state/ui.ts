@@ -1,5 +1,6 @@
 import { spellSettings } from '../core/model';
 import type { Unsub } from '../backend/types';
+import type { TableClient } from './client';
 import { FONT_KEYS, type FillMode, type SphereSnap } from '../core/draw';
 import type { Effect, Vec } from '../types';
 import type { Side, WallKind, WallSnap } from '../core/walls';
@@ -40,6 +41,8 @@ export interface UiData {
   extraSel: string | null;
   /** DM: look at the board exactly as players do (opaque fog, no hidden tokens) */
   dmPreview: boolean;
+  fogExcluded: ReadonlySet<string>;
+  fogEyes: ReadonlySet<string> | null;
   zoom: number;
   status: string | null;
   /** which right-hand panel is open (null = all collapsed to their little side tabs) */
@@ -167,6 +170,7 @@ export class UiState {
   data: UiData = {
     tool: 'select', scaleStart: null, scaleEnd: null, fogMode: 'r', fogShape: 'rect', brushSize: 2,
     selection: new Set(), mapSelected: false, extraSel: null, dmPreview: false, zoom: 1, status: null,
+    fogExcluded: new Set(), fogEyes: null,
     dockTab: null,
     drawTool: readStr('vtt-draw-tool', 'pen', ['pen', 'line', 'arrow', 'rect', 'ellipse', 'text', 'erase'] as const),
     tplKind: readStr('vtt-tpl-kind', 'cone', ['cone', 'cube', 'sphere', 'emanation', 'beam'] as const),
@@ -230,7 +234,26 @@ export class UiState {
     return () => this.listeners.delete(fn);
   }
 
+  fogTargets(client: TableClient): string[] | null {
+    if (!this.data.fogExcluded.size) return null;
+    const ids = client.fogPlayers().map(p => client.playerIdentity(p.uid));
+    const included = ids.filter(id => !this.data.fogExcluded.has(id));
+    return included.length === ids.length ? null : included;
+  }
+
+  fogViewers(client: TableClient): string[] | null {
+    if (!client.isDM) return [client.playerIdentity(client.uid)];
+    if (this.data.dmPreview && this.data.fogEyes) return [...this.data.fogEyes];
+    return this.fogTargets(client);
+  }
+
+  setFogPreview(client: TableClient, enabled: boolean) {
+    const ids = this.fogTargets(client) ?? client.fogPlayers().map(p => client.playerIdentity(p.uid));
+    this.set({dmPreview: enabled, fogEyes: enabled && ids.length ? new Set(ids) : null});
+  }
+
   set(patch: Partial<UiData>) {
+    if (patch.dmPreview === false) patch = { ...patch, fogEyes: null };
     // the ruler and test moves do not mix: trying a move switches the ruler off
     if (patch.testMove === true && this.data.tool !== 'select' && patch.tool === undefined) patch = { ...patch, tool: 'select' }; // test move works on tokens, so it takes over from any other tool
     // picking any other tool ends the test move (it only ever goes with the plain select tool)

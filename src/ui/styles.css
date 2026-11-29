@@ -758,3 +758,10 @@ textarea:not(.text-editor):focus { border-color: var(--accent); }
 .wall-detail span:last-child { text-align: right; }
 .dw-controls-row .wall-height { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .dw-controls-row { margin-top: 10px; }
+
+.fog-players { display: grid; gap: 2px; margin: 8px 0; }
+.fog-player { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fog-player label { display: flex; align-items: center; gap: 7px; min-width: 0; cursor: pointer; }
+.fog-player label span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fog-player .icon-btn { flex: none; }
+.fog-player .icon-btn.on { color: var(--accent); }

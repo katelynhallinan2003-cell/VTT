@@ -99,8 +99,8 @@ await dm.locator('.rail-tab', { hasText: 'Scene' }).click();
 check('"Fine tune grid" label', (await dm.locator('.sect-head', { hasText: 'Fine tune grid' }).count()) === 1);
 let dialogs = 0;
 dm.on('dialog', (d) => { dialogs++; d.accept(); });
-await dm.locator('.dock button', { hasText: 'Hide everything' }).click(); await sleep(300);
-check('Hide everything asks no question', dialogs === 0);
+await dm.locator('.dock button', { hasText: 'Hide All' }).click(); await sleep(300);
+check('Hide All asks no question', dialogs === 0);
 await dm.keyboard.press('Control+z'); await sleep(300);
 
 // ---- mouse settings: default ping on middle, pan on right

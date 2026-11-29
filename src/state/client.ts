@@ -720,8 +720,19 @@ export class TableClient {
 
   playerIdentity(uid: string): string { return this.players.get(uid)?.rid || uid; }
 
-  sharesSight(token: Token): boolean {
-    return this.isDM || !token.ownerUid || this.playerIdentity(token.ownerUid) === this.playerIdentity(this.uid);
+  fogPlayers(): Player[] {
+    const roster = new Map<string, Player>();
+    for (const player of this.players.values()) {
+      if (player.dm || (this.isDM && player.uid === this.uid)) continue;
+      const id = this.playerIdentity(player.uid);
+      if (!roster.has(id) || player.online) roster.set(id, player);
+    }
+    return [...roster.values()].sort((a,b) => a.name.localeCompare(b.name));
+  }
+
+  sharesSight(token: Token, viewers: readonly string[] | null = this.isDM ? null : [this.playerIdentity(this.uid)]): boolean {
+    if (viewers === null) return true;
+    return viewers.length > 0 && (!!this.scene?.meta?.fog.partyVision || !token.ownerUid || viewers.includes(this.playerIdentity(token.ownerUid)));
   }
 
   /** Fog ops in draw order (push keys sort chronologically). */
@@ -1693,7 +1704,7 @@ export class TableClient {
     for (const id of this.trails.keys()) if (!s.tokens.has(id)) this.trails.delete(id);
     for (const t of s.tokens.values()) {
       if (sightRadiusPx(t, g) <= 0 || t.hidden) { this.trails.delete(t.id); continue; }
-      const owner = t.ownerUid ? this.playerIdentity(t.ownerUid) : null;
+      const owner = !m.fog.partyVision && t.ownerUid ? this.playerIdentity(t.ownerUid) : null;
       const sight = [t.sight,t.dv,t.size,t.fly,t.elev,this.gridAt(t).cell,m.light.ambient,m.light.edge,m.fog.gradientVision,s.wallRev,this.exploreGroundRev,lamps].join('|');
       const here = { x: t.x, y: t.y };
       let tr = this.trails.get(t.id);
@@ -1740,7 +1751,7 @@ export class TableClient {
       if (!tr || t.hidden || sightRadiusPx(t,grid)<=0) continue;
       const routes = [...tr.segs, ...(tr.pend.length ? [tr.pend] : [])];
       if (!routes.length) continue;
-      job.trails.push({token:t,grid,routes,viewer:t.ownerUid ? this.playerIdentity(t.ownerUid) : undefined});
+      job.trails.push({token:t,grid,routes,viewer:tr.owner ?? undefined});
       tr.anchor = routes.at(-1)!.at(-1)!;
       tr.segs = [];
       tr.pend = [];
@@ -2143,17 +2154,32 @@ export class TableClient {
   }
 
   // ---------------------------------------------------------------- fog (DM)
-  async addFogOp(op: FogOp): Promise<void> {
+  async addFogOp(op: FogOp, players: string[] | null = null): Promise<void> {
     const sid = this.viewSceneId;
-    if (!sid || !this.isDM) return;
-    if (!this.scene?.meta?.fog.enabled) await this.updateScene({ fog: { enabled: true } });
-    const key = this.backend.newKey();
-    const path = `${P.sceneFog(this.tableId, sid)}/${key}`;
-    await this.backend.set(path, op);
+    if (!sid || !this.scene?.meta || !this.isDM || players?.length === 0) return;
+    const path = P.sceneFog(this.tableId, sid);
+    const apply: Record<string, FogOp | boolean> = {};
+    const undo: Record<string, null | boolean> = {};
+    if (!this.scene.meta.fog.enabled) {
+      const enabled = `${P.sceneMeta(this.tableId,sid)}/fog/enabled`;
+      apply[enabled] = true;
+      undo[enabled] = false;
+      // Turning on fog for a private first edit must leave everyone else's map clear.
+      const others = players && this.fogPlayers().map(p => this.playerIdentity(p.uid)).filter(id => !players.includes(id));
+      if (others?.length) {
+        const baseline = `${path}/${this.backend.newKey()}`;
+        apply[baseline] = {t:'all',m:'r',p:'',players:others};
+        undo[baseline] = null;
+      }
+    }
+    const edit = `${path}/${this.backend.newKey()}`;
+    apply[edit] = players ? { ...op, players } : op;
+    undo[edit] = null;
+    await this.backend.update(apply);
     this.history.push({
       label: op.m === 'r' ? 'Reveal fog' : 'Hide with fog',
-      undo: () => this.backend.remove(path),
-      redo: () => this.backend.set(path, op),
+      undo: () => this.backend.update(undo),
+      redo: () => this.backend.update(apply),
     });
   }
   async undoFog(): Promise<void> {
@@ -2163,9 +2189,10 @@ export class TableClient {
     await this.backend.remove(`${P.sceneFog(this.tableId, sid)}/${last[0]}`);
   }
   /** Wipe all fog operations and set the starting state. */
-  async resetFog(base: 'hidden' | 'clear'): Promise<void> {
+  async resetFog(base: 'hidden' | 'clear', players: string[] | null = null): Promise<void> {
     const sid = this.viewSceneId;
-    if (!sid) return;
+    if (!sid || !this.isDM) return;
+    if (players) return this.addFogOp({t:'all', m:base === 'clear' ? 'r' : 'h', p:''}, players);
     const prevOps: Record<string, FogOp> = Object.fromEntries(this.scene?.fogOps ?? []);
     const prevBase = this.scene?.meta?.fog.base ?? 'hidden';
     const prevEnabled = this.scene?.meta?.fog.enabled ?? false;

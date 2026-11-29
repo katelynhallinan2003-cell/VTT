@@ -40,6 +40,7 @@ export interface GridSettings {
 }
 
 export interface FogSettings {
+  partyVision?: boolean;
   gradientVision: boolean;
   enabled: boolean;
   /** state before any fog operations are applied */
@@ -344,7 +345,8 @@ export interface InitPub {
 }
 
 export type FogMode = 'r' | 'h' | 'x'; // reveal | hide | explored (seen once: shown grey when nobody can see it now)
-export type FogOp = { /** Stable player identity for a privately explored area. Unassigned scouts and DM brushes are shared. */ viewer?: string } & (
+export type FogOp = { /** Scout owner for exploration. */ viewer?: string; /** Recipients of a DM edit. Omitted for the whole table. */ players?: string[] } & (
+  | { m: 'h' | 'r'; t: 'all'; p: '' }
   | { m: FogMode; t: 'rect'; p: string }            // "x,y,w,h"
   | { m: FogMode; t: 'poly'; p: string }            // "x1,y1,x2,y2,..."
   | { m: FogMode; t: 'line'; p: string; w: number }); // polyline + stroke width

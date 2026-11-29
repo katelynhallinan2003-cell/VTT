@@ -970,7 +970,7 @@ export function PlayersPanel(props: { client: TableClient; ui: UiState }) {
   return (
     <>
       {client.isDM && (
-        <Toggle checked={d.dmPreview} onChange={(v) => ui.set({ dmPreview: v })} label="Player view" hint="See the map the way your players do." />
+        <Toggle checked={d.dmPreview} onChange={v => ui.setFogPreview(client,v)} label="Player view" />
       )}
       <h4 style={client.isDM ? undefined : { marginTop: 0 }}>At this table</h4>
       {list.map((p) => (

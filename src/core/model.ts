@@ -126,6 +126,7 @@ export function normalizeSceneMeta(raw: any): SceneMeta {
     grid: normalizeGrid(m.grid),
     fog: {
       gradientVision: bool(m.fog?.gradientVision, false),
+      partyVision: bool(m.fog?.partyVision, false),
       enabled: bool(m.fog?.enabled, false),
       base: m.fog?.base === 'clear' ? 'clear' : 'hidden',
       vision: bool(m.fog?.vision, false),
@@ -399,7 +400,10 @@ export function initPubToWire(p: InitPub | null): Record<string, unknown> | null
 export function normalizeFogOp(raw: any): FogOp | null {
   if (!raw || typeof raw.p !== 'string') return null;
   const m = raw.m === 'h' ? 'h' : raw.m === 'x' ? 'x' : 'r';
-  const scope = m === 'x' && typeof raw.viewer === 'string' ? { viewer: raw.viewer } : {};
+  // RTDB arrays may round-trip as indexed objects. A malformed recipient list stays private.
+  const scope = m === 'x' && typeof raw.viewer === 'string' ? { viewer: raw.viewer }
+    : raw.players != null ? { players: Object.values(typeof raw.players === 'object' ? raw.players : {}).filter((id): id is string => typeof id === 'string') } : {};
+  if (raw.t === 'all' && m !== 'x') return { ...scope, m, t: 'all', p: '' };
   if (raw.t === 'rect') return { ...scope, m, t: 'rect', p: raw.p };
   if (raw.t === 'poly') return { ...scope, m, t: 'poly', p: raw.p };
   if (raw.t === 'line') return { ...scope, m, t: 'line', p: raw.p, w: num(raw.w, 40) };

@@ -89,34 +89,21 @@ describe('a player\'s characters', () => {
 });
 
 describe('the party travels with its hit points', () => {
-  it('moving the table copies the players\' tokens with their hit points and conditions', async () => {
+  it('summons players to empty and prepared scenes without placing any tokens', async () => {
     const { dm, pl, s1, s2 } = await setup();
-    const id = await pl.addToken({ x: 70, y: 70, name: 'Aria', fx: [{ id: 'e3', n: 'Poisoned', ic: '', c: '#51cf66', look: 'badge', tint: false }] } as any, { record: false });
-    await waitFor(() => !!dm.scene!.tokens.get(id), 'token on the DM');
-    await dm.updateToken(id, { hp: 14, maxHp: 30 });
-    await waitFor(() => dm.scene!.tokens.get(id)?.hp === 14, 'hp');
-    const carried = await dm.setActiveScene(s2);
-    expect(carried).toBe(1);
-    await dm.openScene(s2);
-    await waitFor(() => dm.viewSceneId === s2 && dm.scene!.tokens.size === 1, 'token in the camp');
-    const t = [...dm.scene!.tokens.values()][0];
-    await waitFor(() => [...dm.scene!.tokens.values()][0].hp === 14, 'hit points came along');
-    const t2 = [...dm.scene!.tokens.values()][0];
-    expect(t2).toMatchObject({ name: 'Aria', ownerUid: 'p1', hp: 14, maxHp: 30 });
-    expect(t2.fx[0].n).toBe('Poisoned');
-    expect(t2.id).not.toBe(id);
-    expect(t2.cid).toBeTruthy();
-    void t; void s1;
-  });
-
-  it('does not copy a character that is already there, and does nothing when carrying is off', async () => {
-    const { dm, pl, s2 } = await setup();
-    const id = await pl.addToken({ x: 70, y: 70, name: 'Aria' }, { record: false });
-    await waitFor(() => !!dm.scene!.tokens.get(id), 'token');
-    dm.carryParty = false;
-    expect(await dm.setActiveScene(s2)).toBe(0);
-    dm.carryParty = true;
-    expect(await dm.carryTokens(dm.activeSceneId!, s2 === dm.activeSceneId ? 'x' : s2)).toBe(0); // same scene: nothing
+    const original = await pl.addToken({x:70,y:70,name:'Aria'});
+    await pl.addToken({x:140,y:140,name:'Familiar'});
+    await dm.setActiveScene(s2);
+    await waitFor(() => pl.scene?.id === s2 && pl.scene.tokensReady, 'empty camp');
+    expect(pl.myTokens()).toHaveLength(0);
+    const prepared = await pl.addToken({x:350,y:210,name:'Scout'});
+    await dm.setActiveScene(s1);
+    await waitFor(() => pl.scene?.id === s1 && pl.scene.tokensReady, 'original scene');
+    expect(pl.myTokens()).toHaveLength(2);
+    expect(pl.scene!.tokens.has(original)).toBe(true);
+    await dm.setActiveScene(s2);
+    await waitFor(() => pl.scene?.id === s2 && pl.scene.tokensReady, 'prepared camp');
+    expect(pl.myTokens().map(t => [t.id,t.x,t.y])).toEqual([[prepared,350,210]]);
   });
 
   it('a character brought in later arrives with the hit points it left with', async () => {
@@ -129,7 +116,6 @@ describe('the party travels with its hit points', () => {
     await waitFor(() => dm.scene!.tokens.get(id)?.hp === 9, 'hp');
     await sleep(500); // the DM's copy of her hit points is filed
     // later: the table is in the camp (nothing carried), and she brings herself in from her library
-    dm.carryParty = false;
     await dm.setActiveScene(s2);
     await waitFor(() => pl.scene?.id === s2 && !!pl.scene.meta, 'player in the camp');
     await dm.openScene(s2);

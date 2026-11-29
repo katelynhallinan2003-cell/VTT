@@ -99,8 +99,6 @@ export class TableClient {
   sceneFolders: SceneFolder[] = [];
   /** the tokens this account has saved: a DM's templates, a player's characters */
   tokenLib: SavedToken[] = [];
-  /** DM: when the table is moved to another scene, the players' tokens come along (with their conditions and hit points) */
-  carryParty = (() => { try { return localStorage.getItem('vtt-carry-party') !== '0'; } catch { return true; } })();
   /** DM: the hit points each saved character was last seen with, so it arrives in a new scene as it left the last one */
   private charMem = new Map<string, { hp: number; max: number; tmp: number }>();
   private charAdopted = new Set<string>();
@@ -2069,45 +2067,6 @@ export class TableClient {
     return this.addToken(tokenFromSaved(e, at, this.isDM ? { dm: true, owner: null } : { dm: false, owner: this.uid, cid: e.id }));
   }
 
-  /**
-   * DM: copy the players' tokens (conditions, hit points and all) from one scene to another, unless that character is already there.
-   * Used when the table is moved. Returns how many came along.
-   */
-  async carryTokens(fromSid: string, toSid: string): Promise<number> {
-    if (!this.isDM || fromSid === toSid) return 0;
-    const tid = this.tableId;
-    const [src, dst, hp, dstMeta] = await Promise.all([
-      this.backend.get(P.sceneTokens(tid, fromSid)), this.backend.get(P.sceneTokens(tid, toSid)),
-      this.backend.get(P.dmSceneHp(tid, fromSid)), this.backend.get(P.sceneMeta(tid, toSid)),
-    ]);
-    const keyOf = (v: any) => (typeof v?.cid === 'string' && v.cid ? `c:${v.cid}` : `o:${v?.ownerUid}|${v?.name ?? ''}`);
-    const there = new Set(Object.values<any>(dst ?? {}).map(keyOf));
-    const meta = normalizeSceneMeta(dstMeta ?? {});
-    const rect = sceneRect(meta);
-    const cell = meta.grid.cell;
-    let x = rect ? rect.x + rect.w / 2 : cell * 5;
-    const y = rect ? rect.y + rect.h / 2 : cell * 5;
-    let z = Math.max(0, ...Object.values<any>(dst ?? {}).map((t) => Number(t?.z) || 0));
-    const updates: Record<string, any> = {};
-    let n = 0;
-    for (const [id, v] of Object.entries<any>(src ?? {})) {
-      if (!v || typeof v.ownerUid !== 'string') continue;
-      const cid = typeof v.cid === 'string' && v.cid ? v.cid : id;
-      if (there.has(keyOf({ ...v, cid })) || there.has(keyOf(v))) continue;
-      const nid = this.backend.newKey();
-      const size = Math.max(0.25, Number(v.size) || 1);
-      updates[P.sceneToken(tid, toSid, nid)] = { ...v, cid, x: Math.round(x), y: Math.round(y), z: ++z, locked: undefined };
-      updates[P.tokenMaps(tid, v.ownerUid) + '/' + toSid] = true;
-      updates[P.tokenMaps(tid, v.ownerUid) + '/' + fromSid] = true;
-      if (!v.cid) updates[`${P.sceneToken(tid, fromSid, id)}/cid`] = cid; // the same character from now on
-      if (hp?.[id]) updates[P.dmSceneHpOf(tid, toSid, nid)] = hp[id];
-      x += cell * size;
-      n++;
-    }
-    if (n) await this.backend.update(JSON.parse(JSON.stringify(updates)));
-    return n;
-  }
-
   // ---------------------------------------------------------------- scene folders (DM)
   /** Makes an empty folder and returns its id. */
   async createFolder(name: string): Promise<string> {
@@ -2223,15 +2182,8 @@ export class TableClient {
     return { scenes: plan.sceneIds.length, handouts: plan.handoutIds.length, library: added, firstScene: plan.sceneIds[0] ?? null };
   }
 
-  /** Moves the table onto a scene. With `carryParty` on, the players' tokens come along. Returns how many came. */
-  async setActiveScene(sid: string): Promise<number> {
-    const from = this.activeSceneId;
-    let carried = 0;
-    if (this.isDM && this.carryParty && from && from !== sid) {
-      try { carried = await this.carryTokens(from, sid); } catch (e) { this.fail('bring the players\' tokens along')(e as Error); }
-    }
+  async setActiveScene(sid: string): Promise<void> {
     await this.backend.set(P.activeScene(this.tableId), sid);
-    return carried;
   }
 
   // ---------------------------------------------------------------- fog (DM)

@@ -559,7 +559,7 @@ export function ScenesModal(props: { client: TableClient; onClose: () => void; o
             {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         )}
-        {!live && <button class="btn small" title="Moves everyone at the table onto this scene" onClick={() => void client.setActiveScene(s.id).then((n) => { if (n) toast(`${n} player token${n === 1 ? '' : 's'} came along`, 'ok', 2600); })}>Summon players</button>}
+        {!live && <button class="btn small" title="Moves everyone at the table onto this scene" onClick={() => void client.setActiveScene(s.id).catch(e => toast(e.message, 'error'))}>Summon players</button>}
         <button class="btn small" disabled={!viewing} title={viewing ? '' : 'Open the scene to rename it'} onClick={() => setRenaming(s.id)}>Rename</button>
         <button class="btn small danger" onClick={() => { if (confirm(`Delete scene “${s.name}”? Tokens and fog in it are lost.`)) void client.deleteScene(s.id); }}>Delete</button>
       </li>
@@ -672,7 +672,6 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
   const [log, setLog] = useState<string[] | null>(null);
   const [testing, setTesting] = useState(false);
   const [showKey, setShowKey] = useState(false);
-  const [carry, setCarry] = useState(client.carryParty);
   const link = `${location.href.split('#')[0]}#/t/${client.tableId}`;
   const perm = client.settings.perm;
   useTheme();
@@ -697,10 +696,6 @@ export function SettingsModal(props: { client: TableClient; ui: UiState; onClose
           <Field label="Player link">
             <div class="row"><input type="text" readOnly value={link} onFocus={(e) => (e.target as HTMLInputElement).select()} /><button class="btn" onClick={() => copyText(link)}>Copy</button></div>
           </Field>
-
-          <Toggle checked={carry} onChange={(v) => { setCarry(v); client.carryParty = v; try { localStorage.setItem('vtt-carry-party', v ? '1' : '0'); } catch { /* ignore */ } }}
-            label="Bring player tokens when summoning the party"
-            hint="Copies current hit points and conditions." />
 
           <h3>What players can do</h3>
           <div class="seg">

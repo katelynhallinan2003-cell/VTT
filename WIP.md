@@ -353,3 +353,4 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#229 Paste images into picture inputs** (completed 2026-11-29). Picture uploads accept clipboard images.
 - [x] **#230 Ring presets and advanced token appearance** (completed 2026-11-29). Role-specific ring colours, a Hide button and advanced shape controls shipped.
 - [x] **#231 Choose a token placement on shared ground or ask the GM** (completed 2026-11-29). Players click shared revealed ground or wait for the GM to choose a spot.
+- [x] **#232 Summon players without placing tokens** (added 2026-11-29, completed 2026-11-29). Each player enters with their existing tokens on that map or gets the picker. Verified both outcomes in one summon.

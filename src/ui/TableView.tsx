@@ -196,7 +196,9 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
     }
     if (!scene?.meta || !scene.tokensReady || !client.playersReady || !client.settingsReady || !client.me) return;
     if (checkedEntry.current === scene && !(modal?.kind === 'claim' && modal.autoScene)) return;
-    const hasToken = client.myTokens().length > 0 || [...scene.tokens.values()].some(t => {
+    const hasToken = [...scene.tokens.values()].some(t => {
+      if (t.hidden || t.gmOnly || isLightMark(t)) return false;
+      if (t.ownerUid === client.uid) return true;
       // A returning player's token may still be transferring from their previous login.
       const owner = t.ownerUid && client.players.get(t.ownerUid);
       return owner && !owner.online && owner.rid && owner.rid === client.me?.rid;
@@ -208,9 +210,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
     }
     if (checkedEntry.current === scene || modal) return;
     checkedEntry.current = scene;
-    if (client.canDo('create')) {
-      setModal({ kind: 'claim', autoScene: scene.id });
-    }
+    setModal({ kind: 'claim', autoScene: scene.id });
   }, [client.rev, modal]);
 
   // ---- the DM removed this player from the list: send them back to the join form
@@ -447,7 +447,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
         {client.isDM ? (
           <>
             <SceneBar client={client} ui={ui} onNew={() => setModal({ kind: 'newScene' })} onManage={() => setModal({ kind: 'scenes' })} onNewFolder={() => setModal({ kind: 'newFolder' })} />
-            {client.viewSceneId && !live && <button class="btn small primary" title="Players are on another scene. This moves everyone at the table to this one." onClick={() => void client.setActiveScene(client.viewSceneId!).then((n) => { if (n) toast(`${n} player token${n === 1 ? '' : 's'} came along`, 'ok', 2600); })}>Summon players</button>}
+            {client.viewSceneId && !live && <button class="btn small primary" title="Players are on another scene. This moves everyone at the table to this one." onClick={() => void client.setActiveScene(client.viewSceneId!).catch(e => toast(e.message, 'error'))}>Summon players</button>}
           </>
         ) : (
           scene?.meta && <span class="scene-name">{scene.meta.name}</span>

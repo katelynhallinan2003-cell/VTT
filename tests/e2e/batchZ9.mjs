@@ -98,7 +98,21 @@ await pl.screenshot({ path: '/tmp/shots/z9-claim.png' });
 await pl.keyboard.press('Escape');
 await pl.locator('.modal').waitFor({ state: 'detached' }).catch(() => undefined);
 
-// ---- the DM hurts her, then moves the table to another scene: she comes along as she is
+// Bo owns two tokens on the first map. Only one is prepared on the destination.
+const bo=await context.newPage();
+watch(bo,'bo',errors);
+await bo.goto(BASE+'#/t/'+tid);
+await bo.getByPlaceholder('e.g. Aria').fill('Bo');
+await bo.getByRole('button',{name:'Join table'}).click();
+await bo.getByRole('heading',{name:'Your tokens'}).waitFor();
+await bo.keyboard.press('Escape');
+const boUid=await bo.evaluate(async ()=>{
+  const c=window.__vtt.client;
+  await c.addToken({name:'Scout',x:70,y:70});
+  await c.addToken({name:'Familiar',x:210,y:70});
+  return c.uid;
+});
+
 await dm.bringToFront();
 await dm.evaluate((id) => window.__vtt.client.updateToken(id, { hp: 11, maxHp: 40 }), aria);
 await dm.evaluate((id) => window.__vtt.client.updateToken(id, { fx: [{ id: 'fx1', n: 'Poisoned', ic: '', c: '#51cf66', look: 'badge', tint: false }] }), aria);
@@ -109,21 +123,15 @@ await dm.locator('select.folder-select').selectOption('all').catch(() => undefin
 await dm.locator('select.scene-select').selectOption(sid2);
 await sleep(600);
 check('the DM is looking at the camp', (await dm.evaluate(() => window.__vtt.client.viewSceneId)) !== sid1);
+const scout=await dm.evaluate(uid=>window.__vtt.client.addToken({name:'Scout',ownerUid:uid,x:210,y:350}),boUid);
 await dm.getByRole('button', { name: 'Summon players' }).first().click();
-await sleep(1500);
-const camp = await dm.evaluate(() => [...window.__vtt.client.scene.tokens.values()].map((t) => ({ name: t.name, owner: !!t.ownerUid, hp: t.hp, max: t.maxHp, fx: t.fx.map((e) => e.n), cid: t.cid })));
-check('Aria is in the camp with her hit points, conditions and character link', camp.length === 1 && camp[0].name === 'Aria' && camp[0].owner && camp[0].hp === 11 && camp[0].max === 40 && camp[0].fx[0] === 'Poisoned' && camp[0].cid === cid, JSON.stringify(camp));
-check('the player is there too and controls her', (await pl.evaluate(() => window.__vtt.client.myTokens().map((t) => t.name).join())) === 'Aria');
-check('arriving with a carried token keeps the chooser closed', await pl.locator('.modal').count() === 0);
-await pl.screenshot({ path: '/tmp/shots/z9-camp-player.png' });
+await pl.getByRole('heading',{name:'Your tokens'}).waitFor();
+await bo.waitForFunction(sid=>window.__vtt.client.scene?.id===sid && window.__vtt.client.scene.tokensReady,sid2);
+check('the player with no token on the destination gets the picker',await pl.evaluate(()=>window.__vtt.client.myTokens().length===0));
+check('the other player goes straight to their one prepared token',await bo.locator('.modal').count()===0 &&
+  await bo.evaluate(id=>{const ts=window.__vtt.client.myTokens();return ts.length===1 && ts[0].id===id && ts[0].x===210 && ts[0].y===350;},scout));
+check('summoning created no destination tokens',await dm.evaluate(()=>window.__vtt.client.scene.tokens.size===1));
 
-// ---- she leaves the scene and brings herself back from her library: the DM gives her the hit points she had
-const campId = await pl.evaluate(() => window.__vtt.client.myTokens()[0].id);
-await pl.evaluate((id) => window.__vtt.client.removeTokens([id]), campId);
-await sleep(700);
-check('she is off the map', (await pl.evaluate(() => window.__vtt.client.myTokens().length)) === 0);
-check('losing the last token after entry leaves the chooser closed', await pl.locator('.modal').count() === 0);
-await pl.getByRole('button', { name: 'My tokens' }).click();
 await dm.evaluate(async ()=>{
   const c=window.__vtt.client;
   await c.resetFog('hidden');
@@ -141,16 +149,10 @@ check('a hidden click creates no token',await pl.evaluate(()=>window.__vtt.clien
 await placeAtCenter(pl);
 await pl.waitForFunction(()=>window.__vtt.client.myTokens().length===1,undefined,{timeout:6000}).catch(async e=>{ throw new Error(await pl.locator('body').innerText()+' '+e.message); });
 await sleep(700);
-const back = await dm.evaluate(() => [...window.__vtt.client.scene.tokens.values()].map((t) => ({ name: t.name, hp: t.hp, max: t.maxHp, fx: t.fx.map((e) => e.n) })));
+const back = await dm.evaluate(() => [...window.__vtt.client.scene.tokens.values()].filter(t=>t.name==='Aria').map((t) => ({ name: t.name, hp: t.hp, max: t.maxHp, fx: t.fx.map((e) => e.n) })));
 check('she is back with her hit points and conditions', back.length === 1 && back[0].hp === 11 && back[0].max === 40 && back[0].fx[0] === 'Poisoned', JSON.stringify(back));
 const pct = await pl.evaluate(() => window.__vtt.client.myTokens()[0]?.hpPct);
 check('and the player sees her health as a percentage (28%)', pct === 28, String(pct));
-
-// ---- the setting
-await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
-await dm.locator('.modal').waitFor();
-check('Settings has the switch for bringing tokens along', (await dm.locator('.modal .toggle', { hasText: "Bring player tokens" }).count()) === 1);
-await dm.keyboard.press('Escape');
 
 await dm.keyboard.press('?');
 await dm.locator('.keys').waitFor();
@@ -165,7 +167,6 @@ check('multi-step ruler shows undo and restart gestures', /Right-click undoes a 
 await dm.keyboard.press('v');
 await dm.evaluate(async () => {
   const c = window.__vtt.client;
-  c.carryParty = false;
   await c.createScene({ name: 'Empty map', makeActive: true });
   await c.setPermissions({ ...c.settings.perm, playersCreateTokens: true, playersDraw: false, playersTemplates: false }, 'custom');
 });
@@ -181,12 +182,11 @@ await dm.evaluate(()=>window.__vtt.client.openScene(window.__vtt.client.activeSc
 await dm.waitForFunction(()=>window.__vtt.client.scene?.meta?.name==='Empty map');
 await dm.evaluate(async ()=>{
   const c=window.__vtt.client;
-  await c.backend.set('tables/'+c.tableId+'/players/second-player',{name:'Bo',online:false});
   await c.resetFog('hidden');
   const aria=[...c.players.values()].find(p=>p.name==='Aria');
   await c.addFogOp({t:'rect',m:'r',p:'230,230,240,240'},[c.playerIdentity(aria.uid)]);
 });
-await pl.waitForFunction(()=>window.__vtt.client.players.has('second-player') && window.__vtt.client.scene.fogOps.size>0);
+await pl.waitForFunction(()=>window.__vtt.client.scene.fogOps.size>0);
 await pl.waitForFunction(()=>window.__vtt.client.scene?.meta?.fog.base==='hidden' && window.__vtt.client.scene?.meta?.fog.enabled);
 await pl.getByRole('button',{name:'My tokens'}).click();
 await pl.locator('.assigned-row').getByRole('button',{name:'Add to board'}).click();

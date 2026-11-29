@@ -195,7 +195,7 @@ const camB = await camNow();
 check('with "stay where I was" the view does not move', Math.abs(camA.tx - camB.tx) < 1 && Math.abs(camA.ty - camB.ty) < 1 && Math.abs(camA.zoom - camB.zoom) < 1e-6);
 check('the setting is remembered', (await dm.evaluate(() => localStorage.getItem('vtt-fx-jump'))) === '0');
 await dm.locator('.fwin-head .icon-btn').click();
-await dm.getByRole('button', { name: 'Settings' }).click();
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await dm.locator('.modal').waitFor();
 await dm.locator('.modal .tabs button', { hasText: 'You' }).click();
 check('it is also in Settings', (await dm.locator('.modal .field', { hasText: 'When the Effects window opens' }).count()) === 1);

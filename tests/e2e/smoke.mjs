@@ -61,6 +61,9 @@ await pl.waitForSelector('.board-host canvas', { timeout: 15000 });
 await pl.waitForFunction(() => window.__vtt?.client?.scene?.tokens?.size === 2, null, { timeout: 15000 });
 await sleep(1200);
 check('player sees the live scene and both tokens', true);
+const playerTools = await pl.locator('.toolbar > button, .toolbar > [role="separator"]').evaluateAll(items =>
+  items.map(el => el.getAttribute('aria-keyshortcuts') ?? el.getAttribute('aria-label') ?? '|').join(' '));
+check('players see two tool groups followed by Settings', playerTools === 'V R T | P C M | Settings', playerTools);
 check('player sees the map texture', await pl.evaluate(() => !!window.__vtt.board.mapSprite));
 await pl.screenshot({ path: '/tmp/shots/03-player-claim.png' });
 // the claim dialog opens automatically; take the Fighter

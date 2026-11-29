@@ -115,14 +115,14 @@ await pl.screenshot({ path: '/tmp/shots/112-init-top-player.png' });
 await front(dm);
 
 // the old right-edge list is a setting
-await dm.getByRole('button', { name: 'Settings' }).click();
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await dm.locator('.modal .tabs button', { hasText: 'You' }).click();
 await dm.locator('.seg button', { hasText: 'Right edge' }).click();
 await dm.keyboard.press('Escape');
 await sleep(200);
 check('the settings can move the order to the right edge', (await dm.locator('.initstrip.side').count()) === 1 && (await dm.locator('.initbar').count()) === 0);
 await dm.screenshot({ path: '/tmp/shots/113-init-side.png' });
-await dm.getByRole('button', { name: 'Settings' }).click();
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await dm.locator('.modal .tabs button', { hasText: 'You' }).click();
 await dm.locator('.seg button', { hasText: 'Across the top' }).click();
 await dm.keyboard.press('Escape');

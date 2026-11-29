@@ -104,7 +104,7 @@ const pct = await pl.evaluate(() => window.__vtt.client.myTokens()[0]?.hpPct);
 check('and the player sees her health as a percentage (28%)', pct === 28, String(pct));
 
 // ---- the setting
-await dm.getByRole('button', { name: 'Settings' }).click();
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await dm.locator('.modal').waitFor();
 check('Settings has the switch for bringing tokens along', (await dm.locator('.modal .toggle', { hasText: "Bring the players' tokens along" }).count()) === 1);
 await dm.keyboard.press('Escape');

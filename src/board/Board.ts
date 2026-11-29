@@ -3967,7 +3967,7 @@ export class Board {
     }
   }
 
-  /** Ctrl+Z / Ctrl+Y (also used by the toolbar buttons). */
+  /** Undo or redo the latest board edit. */
   async runHistory(dir: 'undo' | 'redo') {
     this.wallStart = null; // the point a wall was going to carry on from may be gone
     try {
@@ -4123,7 +4123,6 @@ export class Board {
 
     switch (e.key.toLowerCase()) {
       case 'v': ui.set({ tool: 'select' }); break;
-      case 'g': if (c.isDM && c.scene?.meta) void c.updateScene({ grid: { visible: !c.scene.meta.grid.visible } }); break;
       case 'f': if (c.isDM) ui.set({ tool: ui.data.tool === 'fog' ? 'select' : 'fog' }); break;
       case 'o': if (c.isDM) ui.setFogPreview(c, !ui.data.dmPreview); break;
       case 'p': if (c.canDo('draw')) ui.set({ tool: ui.data.tool === 'draw' ? 'select' : 'draw' }); break;

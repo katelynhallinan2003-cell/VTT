@@ -51,12 +51,9 @@ const Icon = (props: { d: string; size?: number }) => (
 );
 const ICONS = {
   select: 'M5 3l14 8-6 2-2 6z',
-  grid: 'M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16',
+  settings: 'M9.5 3l-.6 2.4-1.2.7-2.4-.7-2.1 3.7 1.8 1.7v1.8l-1.8 1.7 2.1 3.7 2.4-.7 1.2.7.6 2.4h5l.6-2.4 1.2-.7 2.4.7 2.1-3.7-1.8-1.7v-1.8l1.8-1.7-2.1-3.7-2.4.7-1.2-.7-.6-2.4z M15.2 11.7a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 0 1 6.4 0z',
   fog: 'M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5zM8 21h8',
   token: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v8M8 12h8',
-  fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
-  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
-  redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
   draw: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
   template: 'M12 4l8 14H4zM4 18a8 3 0 0 0 16 0',
   ruler: 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
@@ -345,33 +342,30 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
   }, [client.metaLoaded]);
   const showEmpty = settled && client.sceneIndex.length === 0 && !client.viewSceneId;
     const mySel = scene && d.selection.size > 0;
-  const gridOn = !!scene?.meta?.grid.visible;
+  const openSettings = () => setModal({ kind: 'settings' });
 
   return (
     <div class="table-root" data-corner-chip={client.isDM && !live && client.viewSceneId ? '' : undefined} onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <div class="board-host" ref={hostRef} />
 
       {/* ---------------- left toolbar */}
-      <nav class="toolbar">
+      <nav class="toolbar" aria-label="Board tools">
         <ToolBtn icon="select" label="Select / move" hotkey="V" on={d.tool === 'select'} onClick={() => ui.set({ tool: 'select' })} />
-        <ToolBtn icon="token" label="Add token" hotkey="T" onClick={() => client.canDo('create') ? openAddToken() : toast('You are not allowed to add tokens.', 'error')} />
         <ToolBtn icon="ruler" label="Ruler" hotkey="R" on={d.tool === 'ruler'} disabled={!client.canDo('measure')} onClick={() => ui.set({ tool: d.tool === 'ruler' ? 'select' : 'ruler' })} />
-        <div class="tool-sep" />
+        <ToolBtn icon="token" label="Add token" hotkey="T" onClick={() => client.canDo('create') ? openAddToken() : toast('You are not allowed to add tokens.', 'error')} />
+        <div class="tool-sep" role="separator" />
         <ToolBtn icon="draw" label="Draw and write" hotkey="P" on={d.tool === 'draw'} disabled={!client.canDo('draw')} onClick={() => ui.set({ tool: d.tool === 'draw' ? 'select' : 'draw' })} />
         <ToolBtn icon="template" label="Spell templates" hotkey="C" on={d.tool === 'template'} disabled={!client.canDo('template')} onClick={() => ui.set({ tool: d.tool === 'template' ? 'select' : 'template' })} />
         <ToolBtn icon="test" label="Test move: try a move without making it" hotkey="M" on={d.testMove} onClick={() => ui.set({ testMove: !d.testMove })} />
-        {client.isDM && <div class="tool-sep" />}
-        {/* the DM's tools for setting a scene up and running a fight */}
-        {client.isDM && <ToolBtn icon="grid" label={gridOn ? 'Hide the grid' : 'Show the grid'} hotkey="G" on={gridOn} toggle disabled={!scene?.meta} onClick={() => void client.updateScene({ grid: { visible: !gridOn } })} />}
-        {client.isDM && <ToolBtn icon="fog" label="Fog of war" hotkey="F" on={d.tool === 'fog'} onClick={() => ui.set({ tool: d.tool === 'fog' ? 'select' : 'fog' })} />}
-        {client.isDM && <ToolBtn icon="wall" label="Walls: draw walls, doors and windows" hotkey="B" on={d.tool === 'wall'} onClick={() => ui.set({ tool: d.tool === 'wall' ? 'select' : 'wall' })} />}
-        {client.isDM && <ToolBtn icon="height" label="Heights: draw high and low ground" hotkey="H" on={d.tool === 'height'} onClick={() => ui.set({ tool: d.tool === 'height' ? 'select' : 'height' })} />}
-        {client.isDM && <ToolBtn icon="init" label="Initiative: roll and keep the turn order" hotkey="I" on={d.initOpen} toggle onClick={() => ui.set({ initOpen: !d.initOpen })} />}
-        <div class="tool-sep" />
-        <ToolBtn icon="undo" label={client.history.undoLabel ? `Undo: ${client.history.undoLabel}` : 'Undo'} hotkey="Ctrl+Z" disabled={!client.history.canUndo} onClick={() => void board?.runHistory('undo')} />
-        <ToolBtn icon="redo" label={client.history.redoLabel ? `Redo: ${client.history.redoLabel}` : 'Redo'} hotkey="Ctrl+Y" disabled={!client.history.canRedo} onClick={() => void board?.runHistory('redo')} />
-        <div class="tool-sep" />
-        <ToolBtn icon="fit" label="Fit map to screen" hotkey="0" onClick={() => board?.fit()} />
+        {client.isDM && <>
+          <div class="tool-sep" role="separator" />
+          <ToolBtn icon="init" label="Initiative: roll and keep the turn order" hotkey="I" on={d.initOpen} toggle onClick={() => ui.set({ initOpen: !d.initOpen })} />
+          <ToolBtn icon="fog" label="Fog of war" hotkey="F" on={d.tool === 'fog'} onClick={() => ui.set({ tool: d.tool === 'fog' ? 'select' : 'fog' })} />
+          <ToolBtn icon="wall" label="Walls: draw walls, doors and windows" hotkey="B" on={d.tool === 'wall'} onClick={() => ui.set({ tool: d.tool === 'wall' ? 'select' : 'wall' })} />
+          <ToolBtn icon="height" label="Elevation" hotkey="H" on={d.tool === 'height'} onClick={() => ui.set({ tool: d.tool === 'height' ? 'select' : 'height' })} />
+        </>}
+        <div class="tool-sep" role="separator" />
+        <ToolBtn icon="settings" label="Settings" onClick={openSettings} />
         <div class="zoom">{Math.round(d.zoom * 100)}%</div>
       </nav>
 
@@ -441,7 +435,7 @@ export function TableView(props: { client: TableClient; user: AuthUser; demo: bo
         )}
         {client.isDM && live && <button class="btn small" title="Moves every player's view to the part of the map you are looking at" onClick={() => { const r = boardRef.current?.viewRect(); if (r) { void client.callView(r); toast('Everyone is being brought to this view', 'ok', 2200); } }}>Bring players here</button>}
         {client.isDM && <button class="btn small" onClick={() => copyText(`${location.href.split('#')[0]}#/t/${client.tableId}`)}>Copy player link</button>}
-        <button class="btn small" onClick={() => setModal({ kind: 'settings' })}>Settings</button>
+        <button class="btn small" onClick={openSettings}>Settings</button>
       </header>
 
       {/* ---------------- right side: little tabs, and the panel that opens beside them */}

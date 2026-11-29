@@ -335,3 +335,5 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#211 Party shares vision** (added 2026-11-29, completed 2026-11-29). Optional shared sight per scene.
 - [x] **#212 Player-specific fog editing and previews** (added 2026-11-29, completed 2026-11-29). Target selected players, combine eye previews and keep the O shortcut.
 - [x] **#213 Simplify fog controls** (added 2026-11-29, completed 2026-11-29). Remove the fog Undo and toolbar eye, and use Hide All and Reveal All.
+- [x] **#214 Remove the grid shortcut** (added 2026-11-29, completed 2026-11-29). Remove G and the sidebar grid button.
+- [x] **#215 Reorder sidebar tools** (added 2026-11-29, completed 2026-11-29). Group the tools and add the Settings gear.

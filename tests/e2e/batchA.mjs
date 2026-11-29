@@ -88,7 +88,7 @@ const sw = await dm.locator('.dock input[type=range]').first().boundingBox();
 check('sliders are a decent width', sw.width > 120, `${Math.round(sw.width)}px`);
 
 // themes now live in Settings
-await dm.getByRole('button', { name: 'Settings' }).click();
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await dm.locator('.modal .tabs button', { hasText: 'You' }).click();
 await sleep(200);
 check('no light/dark button in the top bar', (await dm.locator('button[title="Switch light / dark"]').count()) === 0);

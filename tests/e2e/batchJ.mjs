@@ -49,8 +49,8 @@ const screen = (p, wx, wy) => p.evaluate(([x, y]) => window.__vtt.board.worldToS
 const front = async (p) => { await p.bringToFront(); await sleep(150); };
 
 // ---- the tool
-check('DM has a Heights button', (await dm.locator('.toolbar button[aria-label^="Heights"]').count()) === 1);
-check('players do not', (await pl.locator('.toolbar button[aria-label^="Heights"]').count()) === 0);
+check('DM has an Elevation button', (await dm.locator('.toolbar button[aria-label="Elevation"]').count()) === 1);
+check('players do not', (await pl.locator('.toolbar button[aria-label="Elevation"]').count()) === 0);
 await dm.keyboard.press('h');
 await dm.locator('.flyout-title', { hasText: /^Elevation$/ }).waitFor();
 check('H opens the Heights panel', (await dm.evaluate(() => window.__vtt.ui.data.tool)) === 'height');

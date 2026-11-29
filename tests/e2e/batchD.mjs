@@ -53,17 +53,27 @@ await dm.screenshot({ path: '/tmp/shots/62-players-tab.png' });
 await dm.locator('.rail-tab', { hasText: 'Tokens' }).click();
 check('switching tabs swaps the panel', (await dm.locator('.dock.dock-tokens').count()) === 1 && (await dm.locator('.dock.dock-players').count()) === 0);
 
-// ---- grid toggle replaces set-grid
-const gridTool = dm.locator('.tool[aria-label*="grid"]');
-check('toolbar has a grid toggle', (await gridTool.count()) === 1);
-const vis0 = await dm.evaluate(() => window.__vtt.client.scene.meta.grid.visible);
-await gridTool.click(); await sleep(200);
-const vis1 = await dm.evaluate(() => window.__vtt.client.scene.meta.grid.visible);
-check('grid toggle flips grid visibility', vis0 === true && vis1 === false, `${vis0} -> ${vis1}`);
-await dm.mouse.move(700, 450);
-await dm.keyboard.press('g'); await sleep(200);
-check('G hotkey toggles the grid back', (await dm.evaluate(() => window.__vtt.client.scene.meta.grid.visible)) === true);
-check('the tool is not a "draw a box" mode any more', (await dm.evaluate(() => window.__vtt.ui.data.tool)) === 'select');
+// The dividers and buttons should follow the same order visually and by keyboard.
+const toolbar = dm.getByRole('navigation', { name: 'Board tools' });
+const order = await toolbar.locator('button, [role="separator"]').evaluateAll(items =>
+  items.map(el => el.getAttribute('aria-keyshortcuts') ?? el.getAttribute('aria-label') ?? '|').join(' '));
+check('sidebar tools appear in their four groups', order === 'V R T | P C M | I F B H | Settings', order);
+const gridVisible = () => dm.evaluate(() => window.__vtt.client.scene.meta.grid.visible);
+const beforeG = await gridVisible();
+await dm.keyboard.press('g');
+await sleep(200);
+check('G leaves the grid visibility alone', await gridVisible() === beforeG);
+await toolbar.getByRole('button', { name: 'Settings' }).click();
+const gearDialog = dm.getByRole('dialog');
+await gearDialog.waitFor();
+const gearTabs = await gearDialog.locator('.tabs button').allTextContents();
+await gearDialog.getByRole('button', { name: 'Close', exact: true }).click();
+await gearDialog.waitFor({ state: 'hidden' });
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
+const topTabs = await dm.getByRole('dialog').locator('.tabs button').allTextContents();
+check('the gear and top-right Settings open the same tabs', gearTabs.length > 0 && gearTabs.join() === topTabs.join());
+await gearDialog.getByRole('button', { name: 'Close', exact: true }).click();
+await gearDialog.waitFor({ state: 'hidden' });
 
 // ---- tokens tab: names not selectable, click still jumps
 const cell = await dm.evaluate(() => window.__vtt.client.grid.cell);

@@ -21,7 +21,7 @@ await dm.locator('.modal .muted', { hasText: 'Sample dungeon.png' }).waitFor();
 await dm.getByRole('button', { name: 'Create scene' }).click();
 await dm.waitForFunction(() => window.__vtt?.board?.mapSprite);
 const tid = await dm.evaluate(() => location.hash.replace('#/t/', ''));
-await dm.getByRole('button', { name: 'Settings' }).click();
+await dm.locator('.pill-right').getByRole('button', { name: 'Settings', exact: true }).click();
 await sleep(200);
 await dm.screenshot({ path: '/tmp/shots/24-settings.png' });
 await dm.keyboard.press('Escape');

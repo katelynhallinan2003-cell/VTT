@@ -35,6 +35,15 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event.before == '0000000000000000000000000000000000000000'
         run: npm run test:all
       - run: npm run build
+      - name: Check fog, spell hits and walls on the built board
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/vtt-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
+          curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:4174/ > /dev/null
+          node tests/e2e/rememberedGround.mjs
+          node tests/e2e/batchZ12.mjs
+          node tests/e2e/spellVolume.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -131,7 +131,9 @@ export function normalizeSceneMeta(raw: any): SceneMeta {
       enabled: bool(m.fog?.enabled, false),
       base: m.fog?.base === 'clear' ? 'clear' : 'hidden',
       vision: bool(m.fog?.vision, false),
-      explore: bool(m.fog?.explore, true),
+      // Older maps saved explore=false as a default even with grey memory enabled.
+      // An explicit choice made with the current settings always takes precedence.
+      explore: bool(m.fog?.remember, m.fog?.dim === true || bool(m.fog?.explore, true)),
       dim: bool(m.fog?.dim, true),
     },
     light: {

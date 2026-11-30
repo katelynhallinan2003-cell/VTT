@@ -162,8 +162,9 @@ export class TokenView {
     spells.forEach((color,i)=>{
       const angle=2*Math.PI/spells.length, gap=Math.min(.10,angle*.15);
       const from=-Math.PI/2+i*angle+gap,to=from+angle-2*gap, radius=r+D*.08;
-      this.ring.arc(0,0,radius,from,to).stroke({color:0x17191d,width:D*.095});
-      this.ring.arc(0,0,radius,from,to).stroke({color:hex(color),width:D*.055});
+      const x=radius*Math.cos(from), y=radius*Math.sin(from);
+      this.ring.moveTo(x,y).arc(0,0,radius,from,to).stroke({color:0x17191d,width:D*.095});
+      this.ring.moveTo(x,y).arc(0,0,radius,from,to).stroke({color:hex(color),width:D*.055});
     });
 
     if (this.sprite && this.tex) {

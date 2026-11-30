@@ -17,6 +17,18 @@ function spell(k:Spell['k'], length:number, settings:Spell['spell']={}, world:Sp
   return spellVolume({k,bw:5,spell:settings},a,point(length),grid,world);
 }
 describe('spell volumes',()=>{
+  it('hits the side or head of a Huge creature and respects a solid wall',()=>{
+    const beam=spellVolume({k:'beam',bw:.2,spell:{start:14,end:14}},point(0,1.5),point(60,1.5),grid);
+    const cat=point(30,8); // nearest row of occupied cell centers is y=3
+    expect(beam.hits(point(30,3),0,15)).toBe(false);
+    expect(beam.hitsBody(cat,15,0,15)).toBe(true);
+    expect(beam.hitsBody(cat,15,0,10)).toBe(false);
+    const cone=spell('cone',30,{start:18,end:18,wrap:false});
+    expect(cone.hitsBody(point(25,11),15,0,15)).toBe(true);
+    expect(cone.hitsBody(point(25,11),15,40,55)).toBe(false);
+    const blocked=spell('cone',30,{start:18,end:18,wrap:false},{segs:[{a:point(10,-50),b:point(10,50)}]});
+    expect(blocked.hitsBody(point(25,11),15,0,15)).toBe(false);
+  });
   it('expands from all six faces of a Huge creature, including above and below its space',()=>{
     const cast=(elevation=true)=>spellVolume({k:'emanation',bw:5,of:15,spell:{range:25,start:10,elevation}},a,point(32.5),grid,{segs:[],ground:()=>-50});
     const v=cast();

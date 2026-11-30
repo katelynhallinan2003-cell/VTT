@@ -113,6 +113,40 @@ check('all corners and divider ends are represented',targets.every(([x,y])=>wall
 await openDraft();
 check('reopening skips already mapped walls',await count()===0);
 await dm.getByRole('button',{name:'Cancel'}).click();
+
+// Draw a normal GM-only wall inside the auto-mapped room. Read its actual
+// screen pixels so losing the solid stroke cannot pass a data-only check.
+const [start,end] = await dm.evaluate(()=>{
+  const {board,ui}=window.__vtt;
+  ui.set({tool:'wall',wallMode:'draw',wallKind:'wall',wallShape:'line',wallSnap:'off',wallVis:null});
+  board.centerOn({x:480,y:480});
+  return [350,600].map(x=>board.worldToScreen({x,y:480}));
+});
+await dm.mouse.move(start.x,start.y); await dm.mouse.down();
+await dm.mouse.move(end.x,end.y,{steps:8}); await dm.mouse.up();
+await dm.waitForFunction(n=>window.__vtt.client.wallsList().length===n+1,walls.length);
+await dm.keyboard.press('Escape');
+await dm.mouse.move(end.x,end.y+30);
+await dm.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+const stroke=await dm.evaluate(async data=>{
+  const {board,client}=window.__vtt;
+  const w=client.wallsList().find(w=>!w.vis);
+  if(!w) return false;
+  const img=new Image(); img.src='data:image/png;base64,'+data; await img.decode();
+  const canvas=document.createElement('canvas'); canvas.width=img.width; canvas.height=img.height;
+  const ctx=canvas.getContext('2d'); ctx.drawImage(img,0,0);
+  const a=board.worldToScreen(w.a), b=board.worldToScreen(w.b);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  for(let i=10;i<=90;i++){
+    const x=Math.round(a.x+(b.x-a.x)*i/100),y=Math.round(a.y+(b.y-a.y)*i/100);
+    const idx=(y*canvas.width+x)*4;
+    if(pixels[idx]<220 || pixels[idx+1]<165 || pixels[idx+2]>165) return false;
+  }
+  return true;
+},(await dm.screenshot()).toString('base64'));
+check('a manually drawn GM-only wall has an uninterrupted gold stroke after auto mapping',stroke);
+await dm.keyboard.press('Control+z');
+await dm.waitForFunction(n=>window.__vtt.client.wallsList().length===n,walls.length);
 await dm.keyboard.press('Control+z');
 await sleep(500);
 check('one Ctrl+Z takes them all back', (await dm.evaluate(() => window.__vtt.client.wallsList().length)) === before);

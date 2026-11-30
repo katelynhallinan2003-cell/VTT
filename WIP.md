@@ -357,3 +357,7 @@ Newest at the bottom. Work finished before 2026-11-22 was recorded in `TASKS.md`
 - [x] **#233 Role-based ring defaults** (added 2026-11-29, completed 2026-11-29). New GM tokens start Hostile and player tokens start Player.
 - [x] **#234 Stable Advanced controls** (added 2026-11-29, completed 2026-11-29). Add token, Edit token and the bottom spell inspector keep Advanced in place.
 - [x] **#235 GM assignment for ownerless tokens** (added 2026-11-29, completed 2026-11-29). The GM controls legacy and new ownerless tokens until assigned.
+- [x] **#236 Restore remembered grey ground** (added 2026-11-29, completed 2026-11-29). Restore grey memory for legacy elevation maps and record exploration during long moves.
+- [x] **#237 Keep test moves out of live sight** (added 2026-11-29, completed 2026-11-29). Anchor sight and light to the real token throughout a test route and its dismissal.
+- [x] **#238 Intersect spells with the whole creature** (added 2026-11-29, completed 2026-11-29). Test the occupied footprint from feet to head against the spell. Cache unchanged target results.
+- [x] **#239 Solid strokes for manually drawn walls** (added 2026-11-29, completed 2026-11-29). Draw ordinary walls as continuous strokes in the GM view, including manual additions after Auto wall map.

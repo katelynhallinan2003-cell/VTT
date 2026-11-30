@@ -37,6 +37,9 @@ try {
     const creature = await client.addToken({name:'Creature', ...at(9,9), ownerUid:'second-player', sight:0});
     const rect = [at(7,7),at(17,10)].flatMap(p=>[p.x,p.y]).join(',');
     await client.addDrawing({k:'rect',p:rect,color:'#00ff00',fc:'#00ff00',fill:1,w:1});
+    // This is the exact combination saved in the older elevation campaign.
+    await client.backend.update({['tables/'+client.tableId+'/scenes/'+client.viewSceneId+'/meta/fog/explore']:false,
+      ['tables/'+client.tableId+'/scenes/'+client.viewSceneId+'/meta/fog/dim']:true});
     await client.resetFog('hidden');
     return {scout,creature,a,b,far,dark,near:at(10,8),edge:at(14,8),cell:g.cell};
   }, uid);
@@ -62,8 +65,28 @@ try {
   }
   await player.waitForFunction(()=>window.__vtt.board.maskActors);
   await player.evaluate(p=>window.__vtt.board.centerOn(p),near);
-  await dm.evaluate(()=>window.__vtt.client.exploreNow());
   await player.waitForFunction(p=>window.__vtt.board.fogMask.fogAt(p).seen,near);
+  // Keep the pointer down: on the first drag there is no stored ghost yet.
+  await player.keyboard.press('m');
+  const [origin,dest] = await player.evaluate(([a,b])=>[a,b].map(p=>window.__vtt.board.worldToScreen(p)),[a,b]);
+  await player.mouse.move(origin.x,origin.y); await player.mouse.down();
+  await player.mouse.move(dest.x,dest.y,{steps:8});
+  await player.waitForFunction(({scout,a,cell})=>{const v=window.__vtt.board.views.get(scout);return v?.dragging && Math.abs(v.display.x-a.x)>cell;},setup);
+  const fixed = () => player.evaluate(({scout,a})=>{
+    const board=window.__vtt.board, sight=board.visionNow().find(s=>s.id===scout);
+    return sight && sight.x===a.x && sight.y===a.y;
+  },setup);
+  check('the first test drag leaves sight at the original token',await fixed());
+  await player.mouse.up();
+  const firstStep=await player.evaluate(id=>window.__vtt.board.testMoves.get(id).to.y,scout);
+  await player.keyboard.press('ArrowDown');
+  await player.waitForFunction(({scout,firstStep})=>window.__vtt.board.testMoves.get(scout)?.to.y>firstStep,{scout,firstStep});
+  check('a further test step keeps the same sight',await fixed());
+  const [peek] = await colors([edge]);
+  check('the proposed destination stays visually black',Math.max(...peek)<5,JSON.stringify(peek));
+  check('a test route writes no fog memory at the destination',await player.evaluate(p=>!window.__vtt.board.fogMask.fogAt(p).seen,edge));
+  await player.keyboard.press('m');
+  check('discarding the route restores the original sight immediately',await fixed());
   const [initial,unknown] = await colors([near,dark]);
   check('visible ink is green and unexplored ground black',initial[1]>230 && Math.max(...unknown)<5,JSON.stringify([initial,unknown]));
   await dm.evaluate(({scout,b})=>window.__vtt.client.moveTokens([{id:scout,...b}]),{scout,b});

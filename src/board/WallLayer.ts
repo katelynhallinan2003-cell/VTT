@@ -81,7 +81,7 @@ export class WallLayer {
       if (s.k !== 'wall' && s.open) {
         dashed(g, a, b, 6 * px, 5 * px);
         g.stroke({ width: w * 0.7, color: col, alpha: 0.55, cap: 'butt' });
-      } else if (hidden) {
+      } else if (hidden && s.k !== 'wall') {
         dashed(g, a, b, 9 * px, 6 * px);
         g.stroke({ width: w, color: col, alpha: 0.85, cap: 'butt' });
       } else if (s.k === 'window') {

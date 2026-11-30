@@ -133,6 +133,12 @@ describe('model normalisation', () => {
     expect(m.mapLocked).toBe(true);
     expect(m.fog).toEqual({ enabled: false, base: 'hidden', vision: false, explore: true, dim: true, gradientVision: false, partyVision: false });
   });
+  it('restores grey memory on legacy elevation maps and respects a later explicit off', () => {
+    const fog = {enabled:true, vision:true, base:'hidden', explore:false, dim:true};
+    expect(normalizeSceneMeta({fog}).fog.explore).toBe(true);
+    expect(normalizeSceneMeta({fog:{...fog,remember:false}}).fog.explore).toBe(false);
+    expect(normalizeSceneMeta({fog:{...fog,dim:false}}).fog.explore).toBe(false);
+  });
   it('never writes undefined / null optional fields', () => {
     const wire = tokenToWire(normalizeToken('x', { x: 1, y: 2 }, true));
     expect('img' in wire).toBe(false);

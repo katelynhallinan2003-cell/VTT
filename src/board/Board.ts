@@ -1047,15 +1047,17 @@ export class Board {
     };
   }
 
+  private tokenSpellHits = new WeakMap<Token,{spells:ReturnType<Board['activeSpells']>;side:number;foot:number;colors:string[]}>();
   private spellColors(t:Token) {
     const spells=this.activeSpells();
     if(!spells.length || isLightMark(t)) return [];
-    const foot=this.heightOf(t).alt,head=foot+5*t.size,points:Vec[]=[t];
-    const n=Math.ceil(t.size),cell=this.client.gridAt(t).cell;
-    if(n>1) for(let j=0;j<n;j++) for(let i=0;i<n;i++) points.push({
-      x:t.x+(i+.5-n/2)*cell*t.size/n,y:t.y+(j+.5-n/2)*cell*t.size/n
-    });
-    return spells.filter(s=>s.source!==t.id && points.some(p=>s.volume.hits(p,foot,head))).map(s=>s.color);
+    const side=t.size*this.client.gridAt(t).cell;
+    const foot=this.heightOf(t).alt, head=foot+5*t.size;
+    const last=this.tokenSpellHits.get(t);
+    if(last?.spells===spells && last.side===side && last.foot===foot) return last.colors;
+    const colors=spells.filter(s=>s.source!==t.id && s.volume.hitsBody(t,side,foot,head)).map(s=>s.color);
+    this.tokenSpellHits.set(t,{spells,side,foot,colors});
+    return colors;
   }
   /** How high a token is (at `pos`, or where it is): flying, or standing on the ground there. */
   heightOf(t: Token, pos?: Vec): Altitude {
@@ -1793,6 +1795,10 @@ export class Board {
   }
 
   // ------------------------------------------------------------------ vision (fog around tokens that can see)
+  private sightPosition(v: TokenView): Vec {
+    return this.ui.data.testMove || v.testPos || this.teleportHeld ? v.token : v.display;
+  }
+
   /** Tokens that clear fog: visible ones with a sight distance. Hidden tokens never do, and a test move does not peek ahead. */
   visionNow(): { id: string; x: number; y: number; r: number; alt?: number }[] {
     const meta = this.client.scene?.meta;
@@ -1800,7 +1806,7 @@ export class Board {
     const toks = [...this.views.values()].filter((v) => !v.token.hidden && this.client.sharesSight(v.token, this.fogViewers));
     const circles = visionCircles(toks.map((v) => v.token), meta.grid, (t) => {
       const v = this.views.get(t.id)!;
-      return v.testPos ? { x: v.token.x, y: v.token.y } : v.display;
+      return this.sightPosition(v);
     });
     // how high each one is: something above a wall's top sees over it
     return circles.map((c) => ({ ...c, alt: this.sightHeightAt(c.id, { x: c.x, y: c.y }) }));
@@ -1820,7 +1826,7 @@ export class Board {
       // a creature hidden from the players is gone for them, light and sight included, so it is gone here too;
       // a light-only mark with its marker hidden still shines
       if (t.hidden && !isLightMark(t)) continue;
-      const at = v.testPos ? { x: t.x, y: t.y } : v.display;
+      const at = this.sightPosition(v);
       const g = this.client.gridAt(at); // a map with squares of its own measures its feet in them
       const l = t.light ? lightOf(t, g, at, this.sightHeightAt(t.id, at)) : null;
       if (l) lights.push(l);
@@ -1891,7 +1897,10 @@ export class Board {
   private syncOutOfSight() {
     const hidden = new Set<string>();
     for (const view of this.views.values()) {
-      const visible = this.canSeeObjectAt(view.display);
+      // The raster mask still hides the projected position. Keep a visible
+      // real token selected when its test route leads into unknown terrain.
+      const preview = this.ui.data.testMove && (view.dragging || view.testPos);
+      const visible = this.canSeeObjectAt(preview ? view.token : view.display);
       view.container.visible = visible;
       if (!visible) hidden.add(view.token.id);
     }
@@ -2139,7 +2148,16 @@ export class Board {
     if (u.tool === 'wall' && wallPlacement !== prev.wallPlacement) this.wallStart = null;
     if (u.drawSel !== prev.sel && this.client.scene) this.refreshDraws();
     if (u.fxDraft !== prev.draft && this.client.scene) this.reconcileTokens();
-    if (prev.testMove && !u.testMove && this.testMoves.size) this.resetTestMoves();
+    if (prev.testMove && !u.testMove) {
+      if (this.drag?.kind === 'tokens') {
+        for (const id of this.drag.ids) {
+          const view = this.views.get(id);
+          if (view) { view.dragging = false; view.placeAt(view.token); }
+        }
+        this.drag = null;
+      }
+      this.resetTestMoves();
+    }
     if (u.sharePlot !== prev.sharePlot) this.publishLive(true);
     if (u.rulerColor !== prev.rulerColor) { this.publishLive(); this.invalidate(); }
     if (u.heightView !== prev.heights || (prev.tool === 'height') !== (u.tool === 'height')) this.refreshDraws();
@@ -2220,8 +2238,7 @@ export class Board {
     for (const [id] of this.testMoves) {
       if (snap.has(id)) continue;
       const v = this.views.get(id);
-      const m = this.testMoves.get(id)!;
-      if (v) { v.testPos = null; v.target = { ...m.from }; }
+      if (v) { v.testPos = null; v.placeAt(v.token); }
     }
     this.testMoves.clear();
     for (const [id, m] of snap) {
@@ -2252,7 +2269,7 @@ export class Board {
   /** Put every tried-out token back where it was. */
   resetTestMoves() {
     if (!this.testMoves.size) return;
-    for (const [id, m] of this.testMoves) { const v = this.views.get(id); if (v) { v.testPos = null; v.target = { ...m.from }; } }
+    for (const id of this.testMoves.keys()) { const v = this.views.get(id); if (v) { v.testPos = null; v.placeAt(v.token); } }
     this.testMoves.clear();
     this.testHistory = [];
     this.afterTestChange();

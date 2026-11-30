@@ -159,6 +159,25 @@ try {
     return !d.spell.stick && d.spell.start===24 && d.of===client.grid.ft*3 && board.attachedDrawing(d)===d;
   },aura);
   assert(await attachedHeight.isEditable());
+  // A Huge target grazes the side of a beam above the floor. Its center
+  // and all nine occupied square centers miss, but its 15 ft body intersects.
+  const grazing=await dm.evaluate(async id=>{
+    const {client}=window.__vtt,t=client.scene.tokens.get(id),g=client.grid;
+    const px=g.cell/5, y=t.y-1.5*g.cell+px;
+    await client.updateScene({grid:{...g,ft:5,shape:'square'}});
+    await client.updateTokens([id],{size:3,elev:0,fly:true});
+    const color='#924ede';
+    await client.addDrawing({k:'beam',bw:.2,p:[t.x-g.cell*3,y,t.x+g.cell*3,y].join(','),color,w:2,
+      spell:{start:14,end:14,elevation:true,walls:true}});
+    return color;
+  },token);
+  const targetHas=(page,id,color,hit)=>page.waitForFunction(({id,color,hit})=>{
+    const {board,client}=window.__vtt;
+    return board.spellColors(client.scene.tokens.get(id)).includes(color)===hit;
+  },{id,color,hit});
+  await targetHas(dm,token,grazing,true);
+  await dm.evaluate(id=>window.__vtt.client.updateTokens([id],{elev:20}),token);
+  await targetHas(dm,token,grazing,false);
   assert.deepEqual(errors,[]);
   console.log('Passed spell controls, token hits, reload, fixed spatial range, projected outlines, and square/hex snapping.');
 } finally { await browser.close(); }

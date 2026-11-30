@@ -1749,6 +1749,7 @@ export class TableClient {
   private trails = new Map<string, { anchor: Vec | null; pend: Vec[]; segs: Vec[][]; at: number; tele: boolean; sight: string; owner: string | null }>();
   /** tokens being teleported right now (their next position change starts a new trail) */
   private noTrail = new Set<string>();
+  private writingExploration = false;
   private exploreTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Called whenever tokens change. Does the DM-only chores that follow from them. */
@@ -1763,8 +1764,16 @@ export class TableClient {
     const m = this.scene?.meta;
     if (!m?.fog.vision || !m.fog.explore || !this.fogHasCover()) { this.trails.clear(); return; }
     this.observeTrails();
-    if (this.exploreTimer) clearTimeout(this.exploreTimer);
-    this.exploreTimer = setTimeout(() => { this.exploreTimer = null; void this.exploreNow().catch(this.fail('remember explored ground')); }, 400);
+    if (this.exploreTimer || this.writingExploration) return;
+    this.exploreTimer = setTimeout(async () => {
+      this.exploreTimer = null;
+      this.writingExploration = true;
+      try { await this.exploreNow(); }
+      catch (error) { this.fail('remember explored ground')(error as Error); return; }
+      finally { this.writingExploration = false; }
+      // Record during long drags without queuing worker jobs faster than they finish.
+      if ([...this.trails.values()].some(t => t.pend.length || t.segs.length)) this.scheduleExploration();
+    }, 400);
   }
 
   /** Add each sighted token's current position to its trail. */
@@ -1941,6 +1950,7 @@ export class TableClient {
       } else if (k === 'maps') updates[`${base}/maps`] = mapsToWire((v as ExtraMap[] | undefined) ?? []);
       else updates[`${base}/${k}`] = v === undefined ? null : v;
     }
+    if (patch.fog?.explore !== undefined) updates[base + '/fog/remember'] = patch.fog.explore;
     if (patch.name) updates[`${P.sceneIndex(this.tableId)}/${sid}/name`] = patch.name;
     if (!Object.keys(updates).length) return;
 

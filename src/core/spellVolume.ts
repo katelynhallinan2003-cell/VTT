@@ -561,6 +561,76 @@ export function spellVolume(d:Spell, a:Vec,b:Vec,grid:GridSettings,world:SpellWo
     if(!first) return false;
     return around(p,nearest,first) || (z!==nearest && around(p,z,first));
   }
+  // Clip the solid's edges at the creature's feet and head. Their XY hull is
+  // the part of the spell capable of intersecting a body at this elevation.
+  // Build it lazily: most tokens miss the bounds or pass the first column test.
+  let solidEdges: [Vec & {z:number}, Vec & {z:number}][] | undefined;
+  let bodySlice: {low:number;high:number;outline:Vec[]} | undefined;
+  function slabOutline(low:number,high:number): Vec[] {
+    if (!elevated || !aimed) return geom.type==='poly' ? geom.pts : [];
+    if (bodySlice?.low===low && bodySlice.high===high) return bodySlice.outline;
+    if (!solidEdges) {
+      solidEdges=[];
+      const cross=(at:Vec,base:number,side:number,up:number)=>({
+        x:at.x-uy*side-ux*sin*up,y:at.y+ux*side-uy*sin*up,z:base+cos*up/px,
+      });
+      const cone=d.k==='cone', sides=cone ? 64 : 4;
+      const near=[],far=[];
+      for(let i=0;i<sides;i++) {
+        const side=cone ? Math.cos(i*2*Math.PI/sides)*length/2 : (i<2 ? -half : half);
+        const up=cone ? Math.sin(i*2*Math.PI/sides)*length/2 : (i===0 || i===3 ? -half : half);
+        near.push(cross(a,start,cone ? 0 : side,cone ? 0 : up));
+        far.push(cross(b,end,side,up));
+      }
+      for(let i=0;i<sides;i++) {
+        const j=(i+1)%sides;
+        solidEdges.push([near[i],far[i]],[far[i],far[j]]);
+        if(!cone) solidEdges.push([near[i],near[j]]);
+      }
+    }
+    const points:Vec[]=[];
+    for(const [u,v] of solidEdges) {
+      if(u.z>=low && u.z<=high) points.push(u);
+      if(v.z>=low && v.z<=high) points.push(v);
+      for(const plane of [low,high]) {
+        const t=(plane-u.z)/(v.z-u.z);
+        if(t>0 && t<1) points.push({x:u.x+(v.x-u.x)*t,y:u.y+(v.y-u.y)*t});
+      }
+    }
+    const outline=points.length>2 ? hull(points) : points;
+    bodySlice={low,high,outline};
+    return outline;
+  }
+
+  function hitsBody(center:Vec,side:number,foot:number,head:number) {
+    const h=side/2,left=center.x-h,right=center.x+h,top=center.y-h,bottom=center.y+h;
+    if(right<bounds.x || left>bounds.x+bounds.w || bottom<bounds.y || top>bounds.y+bounds.h) return false;
+    const test=(p:Vec)=>hits(p,foot,head);
+    if(test(center)) return true;
+    // Closest point on the body is an exact radial contact for a sphere.
+    const nearest={x:clamp(a.x,left,right),y:clamp(a.y,top,bottom)};
+    if(test(nearest)) return true;
+    if(geom.type==='circle' && distance(a,nearest)>radius+eps) return false;
+    const corners=[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}];
+    if(corners.some(test)) return true;
+    // A thin line can cross two sides without touching a corner or cell center.
+    const ring=slabOutline(foot,head), box={x:left,y:top,w:side,h:side};
+    for(let i=0;i<ring.length;i++) {
+      const u=ring[i],v=ring[(i+1)%ring.length];
+      if(Math.max(u.x,v.x)<left || Math.min(u.x,v.x)>right || Math.max(u.y,v.y)<top || Math.min(u.y,v.y)>bottom) continue;
+      for(const [p,q] of mapSegments(u,v,[box])) {
+        if(test(p) || test(q) || test({x:(p.x+q.x)/2,y:(p.y+q.y)/2})) return true;
+      }
+    }
+    // Look inside a partially screened footprint too. Every positive result
+    // uses the same wall, ground and elevation test as the spell itself.
+    const n=Math.max(2,Math.min(8,Math.ceil(side/grid.cell)));
+    for(let j=0;j<n;j++) for(let i=0;i<n;i++) {
+      if(test({x:left+(i+.5)*side/n,y:top+(j+.5)*side/n})) return true;
+    }
+    return false;
+  }
+
   // Treat the emitter's marked space as one unit of ground. A slope through
   // its feet must not split that space into several ground targets. Creatures
   // above or below it still use hits() at their actual elevations.
@@ -595,6 +665,6 @@ export function spellVolume(d:Spell, a:Vec,b:Vec,grid:GridSettings,world:SpellWo
     const range=slice(p);
     return range ? [start+range[0]/px,start+range[1]/px] : null;
   }
-  return {geom,bounds,axis,edges,handle,hits,hitsGround,cells,heightSpan,footprint:own,hasWalls:walls.length>0,
+  return {geom,bounds,axis,edges,handle,hits,hitsBody,hitsGround,cells,heightSpan,footprint:own,hasWalls:walls.length>0,
     groundClips:elevated && (!!world.ground || rise!==0 || start!==0),feet:axis.feet};
 }

@@ -85,7 +85,9 @@ export class FogMask {
   private fogCtx = this.fogCanvas.getContext('2d', { willReadFrequently: true })!;
   /** the ground that has been seen once (white), wiped where the fog is put back */
   private seenCanvas = document.createElement('canvas');
-  private seenCtx = this.seenCanvas.getContext('2d', { willReadFrequently: true })!;
+  // This mask is painted and composited on every exploration update. Only
+  // diagnostics read its pixels. Keep it eligible for GPU acceleration.
+  private seenCtx = this.seenCanvas.getContext('2d')!;
   // Token picking queries the same small patches repeatedly while the camera moves.
   private coverTiles = new Map<number, Uint8ClampedArray>();
   private applied: [string, FogOp][] = [];
@@ -223,7 +225,7 @@ export class FogMask {
         for (let i=3;i<data.length;i+=4) if (data[i]) { this.hasCover = true; break; }
       }
     }
-    this.coverTiles.clear();
+    if (!isExtension || checkCover) this.coverTiles.clear();
     this.applied = ops;
     this.key = key;
     this.compose();
@@ -232,11 +234,10 @@ export class FogMask {
 
   /** The fog, with the explored ground (where there is still fog) let through grey. */
   private compose() {
-    const { ctx, canvas } = this;
+    const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'copy';
     ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(this.fogCanvas, 0, 0);
     ctx.globalCompositeOperation = 'destination-out';
     if (this.hasSeen) {

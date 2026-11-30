@@ -36,6 +36,20 @@ async function setup() {
 }
 
 describe('TableClient over the mock backend', () => {
+  it('delivers each changed child once for leaf writes and handles collection replacement', async () => {
+    const backend = new MockBackend({persist:false,channel:'child-diff-'+Math.random()});
+    const events: string[] = [];
+    const off = backend.listenChildren('table/fog', {
+      added: key => events.push('add '+key), changed: key => events.push('change '+key),
+      removed: key => events.push('remove '+key),
+    });
+    await backend.set('table/fog',{a:{x:1},b:{x:2}});
+    await backend.update({'table/fog/a/x':3,'table/fog/a/y':4,'table/fog/b/x':2,'table/other':1});
+    await backend.set('table',{fog:{a:{x:3,y:4},c:{x:5}}});
+    await backend.set('table/fog','empty');
+    off();
+    expect(events).toEqual(['add a','add b','change a','remove b','add c','remove a','remove c']);
+  });
   it('reuses ground for spell edits and picks up changed or deleted terrain',async()=>{
     const {dm,dmB,tid,sid}=await setup();
     const path=P.sceneDraw(tid,sid);

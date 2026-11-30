@@ -18,6 +18,16 @@ function measure(drawings: Drawing[], path: Vec[], flyer: number | null = null) 
 }
 
 describe('movement over terrain', () => {
+  it('keeps all narrow crossings on a map with thousands of distant wall pieces', () => {
+    const terrain=terrainOf([rect('pit',10,10.5,-20)],grid);
+    const actual=terrainEdges(terrain);
+    const distant=Array.from({length:1500},(_,i)=>({a:point(100+i,100),b:point(100+i,500)}));
+    const edges=[...distant,...actual];
+    const ctx={ground:(p:Vec)=>groundAtTerrain(terrain,p),rough:()=>false};
+    for (const route of [[point(0),point(20)],[point(20),point(0)],[point(10),point(10,14)]]) {
+      expect(movementCost(grid,route,null,ctx,edges,[])).toEqual(movementCost(grid,route,null,ctx,actual,[]));
+    }
+  });
   it('includes the 40 ft rise and bypasses it for a flyer already above the summit', () => {
     const plateau = [rect('summit',60,80,40)];
     expect(measure(plateau,[point(0),point(60)],0).ft).toBe(72.1);

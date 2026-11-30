@@ -1,7 +1,7 @@
 import {SpellPainter} from './SpellPainter';
 import {SpellTexture,type Shape} from './DrawLayer';
 import { spellAxis, spellVolume, snapSpellFeet, mapPoint, onMap, type Spell } from '../core/spellVolume';
-import { Application, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture, type Renderer } from 'pixi.js';
+import { Application, BitmapText, Container, FillPattern, Graphics, Matrix, Sprite, Text, Texture, type Renderer } from 'pixi.js';
 import { FogView } from './FogView';
 import { SightSolver, type SightResult } from './SightSolver';
 import { isGroundDrawing, type SightSceneData } from '../core/sightScene';
@@ -54,7 +54,7 @@ export interface BoardCallbacks {
 
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; moved: boolean; button: number; noPan?: boolean }
-  | { kind: 'tokens'; ids: string[]; anchor: string; start: Vec; origins: Map<string, Vec>; trail: Vec[]; moved: boolean; /** how far the group has been let go so far (walls can hold it back) */ cur?: Vec }
+  | { kind: 'tokens'; ids: string[]; anchor: string; start: Vec; origins: Map<string, Vec>; trail: Vec[]; compacted?: number; moved: boolean; /** how far the group has been let go so far (walls can hold it back) */ cur?: Vec }
   | { kind: 'marquee'; start: Vec; cur: Vec; base: Set<string> }
   | { kind: 'rect'; start: Vec; cur: Vec }
   | { kind: 'brush'; pts: Vec[] }
@@ -108,7 +108,7 @@ export class Board {
   private gridG = new Graphics();
   private tokenLayer = new Container();
   private fogLayer = new Container();
-  private previewSurface=new SpellTexture(160);
+  private previewSurface=new SpellTexture();
   private spellPainter=new SpellPainter(
     ()=>{
       const {segs,maps,steppedGround,openings}=this.wallsForSpells();
@@ -155,12 +155,14 @@ export class Board {
   private wallRunFirst: Vec | null = null;
   private wallRunCount = 0;
   private seenWallRev = -1;
-  private segCache: { scene: unknown; rev: number; ground: Terrain | null; gradientVision: boolean; sight: SightSegments; move: Seg[]; terrain: TerrainEdge[]; levelJoins: Seg[]; openings: Seg[] } = { scene: null, rev: -1, ground: null, gradientVision: false, sight: [], move: [], terrain: [], levelJoins: [], openings: [] };
+  private segCache: { scene: unknown; rev: number; ground: Terrain | null; gradientVision: boolean; sight: SightSegments; move: Seg[]; terrain: TerrainEdge[]; movementFaces: Seg[]; levelJoins: Seg[]; openings: Seg[] } = { scene: null, rev: -1, ground: null, gradientVision: false, sight: [], move: [], terrain: [], movementFaces: [], levelJoins: [], openings: [] };
   private auraG = new Graphics();
   private ghostLayer = new Container();
   private actors = new Container();
   private overlays = new Container();
   private overlayG = new Graphics();
+  private routePrefix = new Graphics();
+  private routeCache?: { drag: Drag; previous?: TestMove; zoom: number; end: number; length: number };
   private fxLayer = new Container();
   private plotLabels: Text[] = [];
   /** the next free label slot after the labels the overlay has already placed this frame */
@@ -176,7 +178,7 @@ export class Board {
   private seenDrawRev = -1;
   private seenLiveRev = -1;
   private prevUi = { testMove: false, sharePlot: false, tool: 'select' as string, rulerColor: '', heights: 'auto' as string, draft: null as unknown, sel: null as unknown, wallPlacement: '' };
-  private distText!: Text;
+  private distText!: BitmapText;
 
   private cam = { zoom: 1, tx: 0, ty: 0 };
   private cams = new Map<string, { camera: ReturnType<typeof fitCamera>; mapUrl: string | null }>();
@@ -313,16 +315,18 @@ export class Board {
     app.canvas.style.outline = 'none';
 
     this.tokenLayer.sortableChildren = true;
-    this.distText = new Text({
-      text: '',
+    // The live distance changes every few pixels. Reuse glyphs across values.
+    this.distText = new BitmapText({
+      text: '0123456789 ft total · normal + climbing (up, down) difficult terrain',
       style: { fontFamily: 'system-ui, sans-serif', fontWeight: '700', fontSize: 16, fill: 0xffffff, stroke: { color: 0x000000, width: 4, join: 'round' } },
     });
+    this.distText.getLocalBounds(); // Generate the measurement glyphs before the first drag.
     this.distText.anchor.set(0.5, 1);
     this.distText.visible = false;
     this.ghostLayer.sortableChildren = true;
     this.terrainGraphics.addChild(this.terrainLayer.container, this.roughG, this.terrainBrushG);
     this.actors.addChild(this.auraG, this.tokenLayer, this.ghostLayer, this.lightLayer.container);
-    this.overlays.addChild(this.overlayG, this.fxLayer, this.distText);
+    this.overlays.addChild(this.routePrefix, this.overlayG, this.fxLayer, this.distText);
     this.world.addChild(this.mapLayer, this.extraLayer, this.gridG, this.terrainGraphics, this.terrainMask, this.lightLayer.tint, this.drawLayer.container, this.drawLayer.templates, this.wallLayer.container, this.actors, this.fogLayer, this.overlays);
     app.stage.addChild(this.world);
 
@@ -1274,35 +1278,35 @@ export class Board {
 
   /** Is the ground at this spot difficult? */
   isRoughAt(p: Vec): boolean { return isRough(this.rough, p); }
-  private measuredDrag?: {drag:Drag; grid:GridSettings; edges:TerrainEdge[]; move:Seg[]|null;
-    zones:Terrain; rough:Terrain; fly:boolean; faces:Seg[]; legs:MovementLegs};
+  private measuredDrag?: {drag:Drag; grid:GridSettings; edges:Seg[]; move:Seg[]|null;
+    zones:Terrain; rough:Terrain; fly:boolean; legs:MovementLegs};
 
   /** Movement along the accepted route, including terrain, walls and flight clearance. */
   private moveCost(path: Vec[], fly: boolean, elevation = 0, stops: number[] = []): { ft: number; note: string } {
     const grid = this.client.gridAt(path[0] ?? { x: 0, y: 0 });
-    const { terrain, move, levelJoins, openings } = this.wallSegs();
+    const { movementFaces, move } = this.wallSegs();
     const slopes = this.zones.areas.some(hasSlope);
-    if (!slopes && !terrain.length && !openings.length && !move.length && !this.rough.areas.length) return { ft: pathFt(grid,path), note: '' };
+    if (!slopes && !movementFaces.length && !move.length && !this.rough.areas.length) return { ft: pathFt(grid,path), note: '' };
     const blockers=this.moveBlockers();
     let cache=this.measuredDrag;
     if (this.drag?.kind==='tokens') {
-      if (!cache || cache.drag!==this.drag || cache.grid!==grid || cache.edges!==terrain || cache.move!==blockers ||
+      if (!cache || cache.drag!==this.drag || cache.grid!==grid || cache.edges!==movementFaces || cache.move!==blockers ||
           cache.zones!==this.zones || cache.rough!==this.rough || cache.fly!==fly) {
-        this.measuredDrag=cache={drag:this.drag,grid,edges:terrain,move:blockers,zones:this.zones,rough:this.rough,fly,
-          faces:levelJoins.length || openings.length ? [...terrain,...levelJoins,...openings] : terrain,legs:[]};
+        this.measuredDrag=cache={drag:this.drag,grid,edges:movementFaces,move:blockers,zones:this.zones,rough:this.rough,fly,
+          legs:[]};
       }
     } else this.measuredDrag=cache=undefined;
     return movementCost(grid, path, fly ? elevation : null, {
       slope: slopes ? p => slopeAt(this.zones,p) : undefined,
       ground: p => groundAtTerrain(this.zones,p), rough: p => isRough(this.rough,p),
-    }, cache?.faces ?? (levelJoins.length || openings.length ? [...terrain,...levelJoins,...openings] : terrain), blockers ? move : [], stops,cache?.legs);
+    }, movementFaces, blockers ? move : [], stops,cache?.legs);
   }
 
   // ------------------------------------------------------------------ walls
   /** The wall pieces that stop sight and walking, kept until the walls change. */
-  wallSegs(): { sight: SightSegments; move: Seg[]; terrain: TerrainEdge[]; levelJoins: Seg[]; openings: Seg[] } {
+  wallSegs(): { sight: SightSegments; move: Seg[]; terrain: TerrainEdge[]; movementFaces: Seg[]; levelJoins: Seg[]; openings: Seg[] } {
     const scene = this.client.scene;
-    if (!scene) return { sight: [], move: [], terrain: [], levelJoins: [], openings: [] };
+    if (!scene) return { sight: [], move: [], terrain: [], movementFaces: [], levelJoins: [], openings: [] };
     const c = this.segCache;
     // how tall a wall's top is depends on the ground it stands on, so the pieces are rebuilt when the ground changes too
     const gradientVision = !!scene.meta?.fog.gradientVision;
@@ -1310,7 +1314,8 @@ export class Board {
       const {walls,terrain,levelJoins,openings}=this.client.wallGeometry();
       const list = [...walls.values()].filter(w=>!w.face);
       const topOf = (w: Wall) => groundAt(this.zones, wallMid(w)) + w.h;
-      this.segCache = { scene, terrain, levelJoins, openings, rev: scene.wallRev, ground: this.zones, gradientVision, sight: withSightTerrain([...sightSegs(list, topOf), ...terrain],this.zones,openings,gradientVision), move: moveSegs(list, topOf) };
+      const movementFaces = levelJoins.length || openings.length ? [...terrain,...levelJoins,...openings] : terrain;
+      this.segCache = { scene, terrain, movementFaces, levelJoins, openings, rev: scene.wallRev, ground: this.zones, gradientVision, sight: withSightTerrain([...sightSegs(list, topOf), ...terrain],this.zones,openings,gradientVision), move: moveSegs(list, topOf) };
     }
     return this.segCache;
   }
@@ -2003,7 +2008,7 @@ export class Board {
     if (r.scene !== this.sightSceneKey() || (r.ctx as SightCtx).audience !== this.fogIdentity) return;
     this.sightStats.count++; this.sightStats.total += r.ms; this.sightStats.max = Math.max(this.sightStats.max, r.ms);
     this.sightResult = r;
-    this.renderSight(true);
+    this.sightNeedsRender = true;
     const ctx = r.ctx as SightCtx;
     const inside = (p: Vec, c: { x: number; y: number; r: number }, rings: Float32Array[] | null | undefined) =>
       Math.hypot(p.x - c.x, p.y - c.y) <= c.r && (!rings || rings.some(ring => inRing(p, ring)));
@@ -2019,14 +2024,19 @@ export class Board {
   }
 
   private sightResult: SightResult | null = null;
+  private sightNeedsRender = false;
+  private sightViewport?: { screen: Rect; scale: number };
 
   /**
    * Draw the latest answer for the part of the map on screen, at about the screen's own resolution: the fog's cut and the
    * dark. Panning or zooming redraws it (on the GPU, without asking the solver) once the drawn part no longer fits.
    */
-  private renderSight(force = false) {
+  private renderSight() {
     const r = this.sightResult;
     if (!r) return;
+    // Submit only the most recent worker result when the board will actually draw.
+    const force = this.sightNeedsRender;
+    this.sightNeedsRender = false;
     const ctx = r.ctx as SightCtx;
     const view = ctx.fog ? this.fogView : null;
     const lit = ctx.ambient !== 'bright';
@@ -2034,15 +2044,24 @@ export class Board {
     const screen = this.visibleRect();
     const pad = feather * 3 + 2;
     const want = Math.min(2, this.cam.zoom * (window.devicePixelRatio || 1));
-    const ok = (f: { x: number; y: number; scale: number; w: number; h: number } | null) => {
+    // A near-sighted scout's texture deliberately covers less than the viewport.
+    // Reuse it when rendering other moving objects on the same camera frame.
+    const prior = this.sightViewport;
+    if (!force && prior && prior.scale === want && screen.x === prior.screen.x && screen.y === prior.screen.y &&
+        screen.w === prior.screen.w && screen.h === prior.screen.h) return;
+    this.sightViewport = { screen, scale: want };
+    // Sample the narrowest Gaussian at just over one texel per standard
+    // deviation. Beyond that, more pixels only oversample the same soft edge.
+    const fogScale = ctx.dark ? want : Math.min(want, 4 / feather);
+    const ok = (f: { x: number; y: number; scale: number; w: number; h: number } | null, desired: number) => {
       if (!f) return false;
       const x1 = f.x + f.w / f.scale, y1 = f.y + f.h / f.scale;
       const fits = f.x <= screen.x - pad && f.y <= screen.y - pad && x1 >= screen.x + screen.w + pad && y1 >= screen.y + screen.h + pad;
       // Redraw for a sharper or a cheaper texture once the zoom has moved well away from the one it was drawn at.
-      const sharp = f.scale >= want * .7 || f.w >= 2040 || f.h >= 2040;
-      return fits && sharp && f.scale <= want * 1.6;
+      const sharp = f.scale >= desired * .7 || f.w >= 2040 || f.h >= 2040;
+      return fits && sharp && f.scale <= desired * 1.6;
     };
-    if (!force && (!view || ok(view.frame)) && (!lit || ok(this.lightLayer.frame))) return;
+    if (!force && (!view || ok(view.frame, fogScale)) && (!lit || ok(this.lightLayer.frame, want))) return;
     const margin = Math.max(screen.w, screen.h) * .25 + pad;
     let x0 = screen.x - margin, y0 = screen.y - margin, x1 = screen.x + screen.w + margin, y1 = screen.y + screen.h + margin;
     if (r.clip) {
@@ -2067,7 +2086,7 @@ export class Board {
           vx1 = Math.max(vx1, c.x + c.r); vy1 = Math.max(vy1, c.y + c.r);
         }
         const bx0 = Math.max(x0, vx0), by0 = Math.max(y0, vy0), bx1 = Math.min(x1, vx1), by1 = Math.min(y1, vy1);
-        if (r.viewers.length && bx1 > bx0 && by1 > by0) view.drawSight(r.fill, { x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0 }, feather, want);
+        if (r.viewers.length && bx1 > bx0 && by1 > by0) view.drawSight(r.fill, { x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0 }, feather, fogScale);
         else view.clearSight();
       }
     }
@@ -2076,7 +2095,7 @@ export class Board {
 
   /** Is the fog showing what the tokens see now (the solver has nothing left to do)? For tests. */
   sightSettled(): boolean {
-    return this.sightSolver.idle && (!this.sightAsked || (this.brightVision?.key === this.sightAsked.key && this.brightVision.scene === this.sightAsked.scene));
+    return this.sightSolver.idle && !(this.sightResult && this.sightNeedsRender) && (!this.sightAsked || (this.brightVision?.key === this.sightAsked.key && this.brightVision.scene === this.sightAsked.scene));
   }
 
   /** Whose turn is it, as far as this viewer is allowed to know? */
@@ -2446,6 +2465,10 @@ export class Board {
     if (xm) g.rect(xm.x, xm.y, xm.w * xm.scale, xm.h * xm.scale).stroke({ width: lw, color: SELECT });
 
     const d = this.drag;
+    if (this.routeCache && (d?.kind !== 'tokens' || !d.moved)) {
+      this.routePrefix.clear();
+      this.routeCache = undefined;
+    }
     if (d?.kind === 'marquee') {
       const r = normRect(d.start, d.cur);
       g.rect(r.x, r.y, r.w, r.h).fill({ color: SELECT, alpha: 0.12 }).stroke({ width: 1.5 / z, color: SELECT });
@@ -2462,7 +2485,7 @@ export class Board {
       if (a && origin) {
         const move = this.routeTo(d.anchor, origin, a.display, d.trail);
         const path = [move.from, ...move.via, move.to];
-        this.dashedLine(g, path, 0xffffff, z, move.stops);
+        this.dragRoute(g, d, path, z, move.stops);
         const cost = this.moveCost(path, a.token.fly, a.token.elev, move.stops);
         this.plotNext = this.stepLabels(this.plotNext, path, a.token, 0xffffff, z, move.stops);
         this.distText.text = `${Math.round(cost.ft)} ft${move.stops.length ? ' total' : ''}${cost.note ? ` · ${cost.note}` : ''}`;
@@ -2654,13 +2677,39 @@ export class Board {
     }
   }
 
+  /** Only the tip of a drag can change. Retain the geometry of finished
+   * sections so extending a long route costs the same as extending a short one. */
+  private dragRoute(g: Graphics, drag: Extract<Drag, {kind:'tokens'}>, path: Vec[], z: number, stops: number[]) {
+    const previous = this.testMoves.get(drag.anchor);
+    let cache = this.routeCache;
+    if (!cache || cache.drag !== drag || cache.zoom !== z || cache.previous !== previous || path.length <= cache.end) {
+      this.routePrefix.clear();
+      this.routeCache = cache = {drag, previous, zoom:z, end:0, length:0};
+    }
+    const chunk = 64;
+    while (cache.end + chunk < path.length - 1) {
+      const next = cache.end + chunk;
+      const section = simplify(path.slice(cache.end, next + 1), .35 / z);
+      this.strokeDashes(this.routePrefix, section, 0xffffff, z, cache.length);
+      for (let i=1; i<section.length; i++) cache.length += Math.hypot(section[i].x-section[i-1].x, section[i].y-section[i-1].y);
+      cache.end = next;
+    }
+    const tail = path.slice(cache.end);
+    this.strokeDashes(g, tail.length > 32 ? simplify(tail,.35/z) : tail, 0xffffff, z, cache.length);
+    for (const i of stops) g.circle(path[i].x,path[i].y,4/z).fill({color:0xffffff,alpha:.9});
+  }
+
+  private strokeDashes(g: Graphics, pts: Vec[], color: number, z: number, offset = 0) {
+    for (const [p,q] of dashSegments(pts,9/z,6/z,offset)) g.moveTo(p.x,p.y).lineTo(q.x,q.y);
+    g.stroke({width:2.5/z,color,alpha:.9,cap:'square'});
+  }
+
   /** A dashed line through the points (and a dot at each corner in between). */
   private dashedLine(g: Graphics, pts: Vec[], color: number, z: number, stops?: number[]) {
     // Subpixel bends need no separate pair of round caps. Measurement and
     // waypoint dots retain every accepted point.
     const stroke=pts.length>32 ? simplify(pts,.35/z) : pts;
-    for (const [p, q] of dashSegments(stroke, 9 / z, 6 / z)) g.moveTo(p.x, p.y).lineTo(q.x, q.y);
-    g.stroke({ width: 2.5 / z, color, alpha: 0.9, cap: 'round' });
+    this.strokeDashes(g,stroke,color,z);
     for (const p of stops ? stops.map(i => pts[i]) : pts.slice(1, -1)) g.circle(p.x, p.y, 4 / z).fill({ color, alpha: 0.9 });
   }
 
@@ -4002,7 +4051,19 @@ export class Board {
       if (prior && ax * bx + ay * by > 0 && Math.abs(ax * by - ay * bx) < 0.00001 * Math.hypot(ax, ay)) {
         trail[trail.length - 1] = got;
       } else {
-        if (trail.length + Math.max(0, ...d.ids.map(id => this.testMoves.get(id)?.via.length ?? 0)) > MAX_ROUTE_CORNERS) return;
+        if (this.ui.data.testMove) {
+          if (trail.length + Math.max(0,...d.ids.map(id => this.testMoves.get(id)?.via.length ?? 0)) > MAX_ROUTE_CORNERS) return;
+        } else if (trail.length - (d.compacted ?? 0) >= 256) {
+          // The network waypoint limit belongs to shared test moves. A real
+          // token keeps moving. Reduce each finished section just once, to
+          // subpixel precision, retaining the exact current and previous ends.
+          const start = d.compacted ?? 0;
+          const compact = simplify(trail.slice(start,-1), Math.min(.1/this.cam.zoom,this.client.grid.cell/1000));
+          trail.splice(start,trail.length-start-1,...compact);
+          d.compacted = start + compact.length - 1;
+          this.routeCache = undefined;
+          this.routePrefix.clear();
+        }
         trail.push(got);
       }
     }

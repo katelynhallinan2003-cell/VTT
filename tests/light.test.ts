@@ -168,7 +168,8 @@ describe('shadows at creature eye height', () => {
     expect(visible([{...wall(90,-150,90,150),top:10},far],230)).toBe(true);
     expect(visible([wall(90,-150,90,150),far],230)).toBe(false);
     const memory = routeReveal([origin],300,[near,far],10,5);
-    expect(memory.some(s => s.t === 'poly' && inPoly({x:230,y:0},s.pts))).toBe(true);
+    expect(memory).toHaveLength(1); // All the visible cliff faces from this viewpoint travel together.
+    expect(memory.some(s => s.t === 'poly' && s.rings.some(r => inPoly({x:230,y:0},r)))).toBe(true);
   });
 
   it('hides the foot of a plateau until the sightline clears its rim', () => {
@@ -206,7 +207,7 @@ describe('shadows at creature eye height', () => {
     }
     const start={x:40,y:0};
     const memory=routeReveal([start],220,segs,5,groundAtTerrain(terrain,start)+5);
-    expect(memory.every(s=>s.t==='poly' && !inPoly({x:190,y:0},s.pts))).toBe(true);
+    expect(memory.every(s=>s.t==='poly' && s.rings.every(r => !inPoly({x:190,y:0},r)))).toBe(true);
     const barrier=withSightTerrain([wall(65,-60,65,60)],terrain,[],true);
     const view=visibilityPolygon(start,220,barrier,64,groundAtTerrain(terrain,start)+5);
     expect([view.poly,...view.faces].some(p=>inPoly({x:100,y:0},p))).toBe(false);

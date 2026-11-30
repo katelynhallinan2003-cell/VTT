@@ -3,8 +3,9 @@ import type {PictureView} from './SpellPainter';
 import clip, {type MultiPolygon, type Polygon, type Pair} from 'polygon-clipping';
 import { spellVolume, type SpellWorld } from '../core/spellVolume';
 import { rectContains } from '../core/geometry';
-import { Container, Graphics, Text, Texture, CanvasSource } from 'pixi.js';
+import { Container, Graphics, Text, Texture, BufferImageSource } from 'pixi.js';
 import { LINE_H, beamWidthPx, templateWidthPx, footprintPoly, boundsOf, dashSegments, drawingBounds, fontStack, isTemplate, parsePts, textMetrics } from '../core/draw';
+import { prepareSpellTexture, type SurfaceImage } from '../core/spellSurface';
 import { cellPoly } from '../core/cells';
 import type { DrawKind, Drawing, GridSettings, Vec } from '../types';
 
@@ -50,41 +51,43 @@ function ellipsePts(cx: number, cy: number, rx: number, ry: number): Vec[] {
 /** A single GPU texture per displayed spell. Its pixels change when the solver
  * finishes a new view, independently of how often overlays are repainted. */
 export class SpellTexture {
-  private canvas?:HTMLCanvasElement;
-  private texture?:Texture<CanvasSource>;
-  private staging?:HTMLCanvasElement;
-  constructor(private size=256){}
-  private image?:import('../core/spellSurface').SurfaceImage;
-  draw(g:Graphics,img:import('../core/spellSurface').SurfaceImage,alpha:number){
-    if(!this.canvas){
-      this.canvas=document.createElement('canvas');
-      this.canvas.width=this.canvas.height=this.size;
-      this.staging=document.createElement('canvas');
-      const source=new CanvasSource({resource:this.canvas,width:this.size,height:this.size,resolution:1,scaleMode:'linear'});
-      this.texture=new Texture({source});
+  private texture?: Texture<BufferImageSource>;
+  private image?: SurfaceImage;
+
+  draw(g: Graphics, img: SurfaceImage, alpha: number) {
+    if (this.image !== img) {
+      // Transfer the solver's pixels at their native resolution. Expanding
+      // each frame through two canvases forces a read/write cycle before the
+      // GPU can draw it. Linear filtering does the scaling at draw time.
+      prepareSpellTexture(img); // Also supports the synchronous solver.
+      const pixels = new Uint8Array(img.rgba.buffer,img.rgba.byteOffset,img.rgba.byteLength);
+      let source = this.texture?.source;
+      if (!source) {
+        source = new BufferImageSource({ width: img.cols, height: img.rows,
+          resource: pixels, format: 'rgba8unorm',
+          alphaMode: 'premultiplied-alpha', scaleMode: 'linear' });
+        this.texture = new Texture({ source });
+      } else source.resource = pixels;
+      source.resize(img.cols, img.rows);
+      source.update();
+      this.image = img;
     }
-    if(this.image!==img){
-      // Keep the GPU allocation fixed throughout a drag. Resizing a live
-      // canvas source can invalidate an upload already queued by WebGL.
-      const tile=this.staging!;
-      if (tile.width!==img.cols) tile.width=img.cols;
-      if (tile.height!==img.rows) tile.height=img.rows;
-      const frame=new ImageData(img.rgba as Uint8ClampedArray<ArrayBuffer>,img.cols,img.rows);
-      tile.getContext('2d')!.putImageData(frame,0,0);
-      const ctx=this.canvas.getContext('2d')!;
-      ctx.clearRect(0,0,this.size,this.size);
-      ctx.drawImage(tile,0,0,this.size,this.size);
-      this.texture!.source.update();
-      this.image=img;
+    g.rect(img.x, img.y, img.w, img.h).fill({ texture: this.texture!, textureSpace: 'local', alpha });
+  }
+
+  get allocated() { return !!this.texture; }
+  release() {
+    this.image = undefined;
+    if (this.texture) {
+      this.texture.source.unload();
+      this.texture.source.resource = new Uint8Array(0);
     }
-    g.rect(img.x,img.y,img.w,img.h).fill({texture:this.texture!,textureSpace:'local',alpha});
   }
-  get allocated(){return !!this.texture;}
-  release(){
-    this.image=undefined;
-    this.texture?.source.unload();
+  destroy() {
+    this.texture?.destroy(true);
+    this.texture = undefined;
+    this.image = undefined;
   }
-  destroy(){this.texture?.destroy(true);this.texture=undefined;this.image=undefined;this.canvas=undefined;this.staging=undefined;}
 }
 
 /** Paint a shape onto a Graphics object. Text is handled separately by DrawLayer. */
@@ -123,7 +126,6 @@ export function paintShape(g: Graphics, s: Shape, grid: GridSettings, alpha = 1,
         else if(fill!=null) g.fill({color:fcol,alpha:fill});
       }
     };
-    const outline=spellOutline(volume);
     const req={color:s.color,spell:{k:s.k,bw:s.bw,of:s.of,spell:s.spell},a:pts[0],b:pts[1],cover,fast:false};
     const picture=view ? view.picture : spellPicture(req,grid,world);
     const current=!view || view.current;
@@ -133,11 +135,11 @@ export function paintShape(g: Graphics, s: Shape, grid: GridSettings, alpha = 1,
         if (!i || parts[i]!==parts[i-2] || parts[i+1]!==parts[i-1]) g.moveTo(parts[i],parts[i+1]);
         g.lineTo(parts[i+2],parts[i+3]);
       }
-      g.stroke({width,color,alpha:opacity,cap:'round',join:'round'});
+      g.stroke({width,color,alpha:opacity,cap:'butt',join:'bevel'});
     };
     // The moving silhouette is cheap enough to cut against the ground immediately,
     // even while the worker is still finding the affected cells around walls.
-    const skin=current && picture ? picture : floorLines(volume,grid,world,s.spell?.elevation!==false,true);
+    const skin=current && picture ? picture : floorLines(volume,grid,world,s.spell?.elevation!==false,true,!picture && outlineWidth===undefined);
     const rim=(width:number,opacity=alpha)=>lines(skin.outline,width,col,opacity);
     if(outlineWidth!==undefined) {
       rim(outlineWidth,alpha*.7);
@@ -172,7 +174,7 @@ export function paintShape(g: Graphics, s: Shape, grid: GridSettings, alpha = 1,
         g.fill({color:fcol,alpha:lit});
       }
     } else if(picture?.solid) {
-      paint(outline,groundInk,0,s.k==='emanation' ? footprintPoly(pts[0],widthPx,hexShape) : undefined);
+      paint(spellOutline(volume),groundInk,0,s.k==='emanation' ? footprintPoly(pts[0],widthPx,hexShape) : undefined);
     }
     rim(Math.max(1.5,s.w*.65),picture ? alpha*.60 : alpha);
     if(!picture) lines(skin.wire,Math.max(1,s.w*.55),col,alpha*.65);

@@ -1,5 +1,5 @@
 import type { FogOp, GridSettings, Rect, Token, Vec } from '../types';
-import { encodePoints, lineOp, polyOp } from './fog';
+import { encodePoints, lineOp } from './fog';
 import { dayOf, dimOf, zonesOf } from './height';
 import { hasPaintedLight, isLightMark, lightOf, paintLift, paintSeen, sightHeight, viewerOf, type LightSrc } from './light';
 import { sightSceneSegs, type SightSceneData } from './sightScene';
@@ -79,8 +79,8 @@ export function explorationScene(scene: ExplorationScene) {
       const externalLights = lights.filter(l => l.id !== token.id);
       const record = (op: FogOp) => ops.push(trail.viewer ? { ...op, viewer: trail.viewer } : op);
       for (const route of trail.routes) {
-        for (const shape of routeReveal(route, radius, segs, grid.cell, p => altitude(token, p))) {
-          record(shape.t === 'line' ? lineOp('x', shape.pts, shape.w) : polyOp('x', shape.pts));
+        for (const shape of routeReveal(route, radius, segs, grid.cell, p => altitude(token, p), scene.rect)) {
+          record(shape.t === 'line' ? lineOp('x', shape.pts, shape.w) : { m: 'x', t: 'poly', p: shape.rings.map(encodePoints).join(';') });
         }
         if (job.dark && (externalLights.length || hasPaintedLight(painted))) {
           const lit = illuminated(trail, routeSamples(route, grid.cell), externalLights);

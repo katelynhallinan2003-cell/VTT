@@ -1,4 +1,5 @@
 import type { GridSettings, Vec } from '../types';
+import { visitMovementEdges } from './spellWallIndex';
 import { pathFt } from './geometry';
 import { roughDistance, type WalkCtx } from './walk';
 import { sideOf, type Seg } from './walls';
@@ -80,11 +81,10 @@ export function movementCost(grid: GridSettings, path: Vec[], flyer: number | nu
       (edge.passage ? passages : solid).add(key);
       cuts.set(key, Math.max(cuts.get(key) ?? 0, wall));
     };
-    for (const edge of edges) cut(edge,0);
-    for (const w of walls) {
-      if (!w.climbable || !w.wallHeight || (w.one && sideOf(w,a) && sideOf(w,a) !== w.one)) continue;
-      cut(w,w.wallHeight);
-    }
+    visitMovementEdges(edges,a,b,edge => cut(edge,0));
+    visitMovementEdges(walls,a,b,w => {
+      if (w.climbable && w.wallHeight && (!w.one || !sideOf(w,a) || sideOf(w,a) === w.one)) cut(w,w.wallHeight);
+    });
     const stations = [...cuts.keys()].sort((x,y) => x-y);
     for (let j = 1; j < stations.length; j++) {
       const from = stations[j-1], mid = (from + stations[j])/2;

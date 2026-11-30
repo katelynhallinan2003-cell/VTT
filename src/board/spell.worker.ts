@@ -2,6 +2,7 @@ import type { Drawing, GridSettings, Rect } from '../types';
 import { zonesOf, spellGroundSampler } from '../core/height';
 import type { Seg } from '../core/walls';
 import { spellPicture, type PictureRequest, type SpellPicture } from '../core/spellPicture';
+import { prepareSpellTexture } from '../core/spellSurface';
 import type { SpellWorld } from '../core/spellVolume';
 export interface SpellScene {
   segs: Seg[];
@@ -68,6 +69,8 @@ self.onmessage = ({
     if (composite && fast) { picture.surface=composite; picture.composed=true; }
     else if (composite) picture.movingSurface=composite;
   }
+  prepareSpellTexture(picture.surface);
+  if (picture.movingSurface) prepareSpellTexture(picture.movingSurface);
   const buffers=[picture.triangles.buffer,picture.fill.buffer,picture.outline.buffer,picture.wire.buffer,picture.contact.buffer,picture.surface.rgba.buffer];
   if (picture.movingSurface) buffers.push(picture.movingSurface.rgba.buffer);
   self.postMessage(picture, {

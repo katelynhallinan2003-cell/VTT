@@ -16,6 +16,21 @@ export interface SurfaceImage {
   cols: number;
   rows: number;
   rgba: Uint8ClampedArray;
+  premultiplied?: boolean;
+}
+
+/** Prepare the finished surface for linear sampling in Pixi. The alpha byte
+ * remains the ground-picker's coverage. Call after any Canvas2D composition. */
+export function prepareSpellTexture(image: SurfaceImage) {
+  if (image.premultiplied) return;
+  const pixels = image.rgba;
+  for (let i=0; i<pixels.length; i+=4) {
+    const alpha = pixels[i+3]/255;
+    pixels[i] *= alpha;
+    pixels[i+1] *= alpha;
+    pixels[i+2] *= alpha;
+  }
+  image.premultiplied = true;
 }
 const vec = (x: number, y: number, z: number): V3 => ({
   x,

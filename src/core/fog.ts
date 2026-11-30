@@ -42,15 +42,10 @@ export function paintOp(ctx: Ctx2D, op: FogOp, origin: Vec, scale: number, erase
     const [x, y, w, h] = op.p.split(',').map(Number);
     if ([x, y, w, h].every(Number.isFinite)) ctx.fillRect(x, y, w, h);
   } else if (op.t === 'poly') {
-    ctx.beginPath();
-    for (const ring of op.p.split(';')) {
-      const pts = decodePoints(ring);
-      if (pts.length < 3) continue;
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-      ctx.closePath();
-    }
-    ctx.fill(op.p.includes(';') ? 'evenodd' : 'nonzero');
+    // SVG's implicit line segments accept the saved coordinate pairs directly.
+    // Compiling the path natively avoids allocating a JS object per vertex.
+    const outline = new Path2D('M' + op.p.replaceAll(';', 'ZM') + 'Z');
+    ctx.fill(outline, op.p.includes(';') ? 'evenodd' : 'nonzero');
   } else if (op.t === 'line') {
     const pts = decodePoints(op.p);
     ctx.lineWidth = op.w;

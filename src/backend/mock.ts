@@ -189,24 +189,43 @@ export class MockBackend implements Backend {
       const s = JSON.stringify(v);
       if (s !== l.last) { l.last = s; l.cb(structuredClone(v)); }
     }
-    for (const l of [...this.childLs]) if (affected(l.path)) this.diffChildren(l);
+    for (const l of [...this.childLs]) {
+      if (!affected(l.path)) continue;
+      const base = split(l.path).join('/');
+      const prefix = base ? base + '/' : '';
+      // A write to the collection or an ancestor can replace any child.
+      // For ordinary leaf writes only the named children can have changed.
+      const whole = !changed || changed.some(p => !p || p === base || base.startsWith(p + '/'));
+      const keys = whole ? undefined : new Set(changed!.filter(p => p.startsWith(prefix))
+        .map(p => p.slice(prefix.length).split('/')[0]));
+      this.diffChildren(l, keys);
+    }
   }
 
-  private diffChildren(l: ChildL) {
-    const node = getAt(this.tree, l.path);
-    const cur: Record<string, string> = {};
-    const vals: Record<string, Json> = {};
-    if (node && typeof node === 'object') {
-      for (const k of Object.keys(node).sort()) { cur[k] = JSON.stringify(node[k]); vals[k] = node[k]; }
+  private diffChildren(l: ChildL, touched?: Set<string>) {
+    const valueAtPath = getAt(this.tree, l.path);
+    const node = valueAtPath && typeof valueAtPath === 'object' ? valueAtPath : undefined;
+    const keys = touched ?? new Set([...Object.keys(l.last), ...Object.keys(node ?? {})]);
+    const removed: [string, Json][] = [];
+    const writes: [string, 'added' | 'changed', Json][] = [];
+    for (const key of [...keys].sort()) {
+      const before = l.last[key], value = node?.[key];
+      if (value === undefined) {
+        if (before !== undefined) {
+          delete l.last[key];
+          removed.push([key, JSON.parse(before)]);
+        }
+      } else {
+        const after = JSON.stringify(value);
+        if (after !== before) {
+          l.last[key] = after;
+          writes.push([key, before === undefined ? 'added' : 'changed', structuredClone(value)]);
+        }
+      }
     }
-    const removed = Object.keys(l.last).filter((k) => !(k in cur));
-    const prev = l.last;
-    l.last = cur;
-    for (const k of removed) l.h.removed?.(k, JSON.parse(prev[k]));
-    for (const k of Object.keys(cur)) {
-      if (!(k in prev)) l.h.added?.(k, structuredClone(vals[k]));
-      else if (prev[k] !== cur[k]) l.h.changed?.(k, structuredClone(vals[k]));
-    }
+    // Finish updating the snapshot before callbacks can make another write.
+    for (const [key, value] of removed) l.h.removed?.(key, value);
+    for (const [key, event, value] of writes) l.h[event]?.(key, value);
   }
 
   listen(path: string, cb: (v: any) => void): Unsub {
@@ -226,7 +245,7 @@ export class MockBackend implements Backend {
   }
 
   listenChildren(path: string, h: ChildHandlers): Unsub {
-    const l: ChildL = { path, h, last: {} };
+    const l: ChildL = { path, h, last: Object.create(null) };
     this.childLs.add(l);
     queueMicrotask(() => {
       if (!this.childLs.has(l)) return;

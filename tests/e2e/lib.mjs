@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 
 /** Where Chrome is: set CHROME_PATH to say, otherwise the usual place for this kind of computer. */
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32'
+export const CHROME = process.env.CHROME_PATH || (process.platform === 'win32'
   ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
   : process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
 

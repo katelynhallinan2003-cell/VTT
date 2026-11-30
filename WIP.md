@@ -17,6 +17,8 @@ An issue the user says is still broken moves back up to *Open* with a note on wh
 
 ## Open
 
+- [ ] **#242 Stress-test movement at 144 FPS** (in progress, added 2026-11-29). The Huge cat coast drag with live spells, player fog and 3,963 wall segments measured 141 FPS average and 45 FPS for the slowest 1% in display-paced Chrome. Two uncapped runs measured 113–115 average and 25–26 for the slowest 1%. Keep the 144/30 target open. Repeat with the campaign and artwork using tests/e2e/coastPerformance.mjs.
+
 - [ ] **#201 Smooth dragging with attached emanations** (added 2026-11-27). Long coast drags now reuse measured terrain and update the attached spell in the background. All five spell types tested at 144 Hz. Occasional browser frame drops still exceed the requested minimum.
 
 Carried over from the old `TASKS.md` on 2026-11-22 (asked 2026-11-21, before this file existed):

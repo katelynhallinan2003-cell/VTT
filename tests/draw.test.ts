@@ -137,6 +137,14 @@ describe('hit testing', () => {
     expect(pointInPoly({ x: 1, y: 1 }, [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }, { x: 0, y: 4 }])).toBe(true);
     expect(pointInPoly({ x: 5, y: 1 }, [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }, { x: 0, y: 4 }])).toBe(false);
   });
+  it('keeps the dash phase across retained route sections', () => {
+    const pts = [0,13,20,41,65].map(x => ({x,y:0}));
+    const through = dashSegments(pts,9,6);
+    for (let cut=1; cut<pts.length-1; cut++) {
+      expect([...dashSegments(pts.slice(0,cut+1),9,6),
+        ...dashSegments(pts.slice(cut),9,6,pts[cut].x)]).toEqual(through);
+    }
+  });
   it('splits a line into dashes', () => {
     const segs = dashSegments([{ x: 0, y: 0 }, { x: 100, y: 0 }], 10, 10);
     expect(segs).toHaveLength(5);

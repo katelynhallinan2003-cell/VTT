@@ -79,7 +79,7 @@ const add = (out: number[], a: Vec, b: Vec) => {
 
 /** Sample a projected volume at the actual surface. Outline, interior wires and the
  * surface cut are distinct: the top of a solid can clear ground while a lower wire is buried. */
-export function floorLines(v: Volume, grid: GridSettings, world: SpellWorld, elevated: boolean, fast = false) {
+export function floorLines(v: Volume, grid: GridSettings, world: SpellWorld, elevated: boolean, fast = false, includeWire = true) {
   const ground = world.ground ?? (() => 0),
     maps = world.maps ?? [];
   const outline: number[] = [],
@@ -122,7 +122,7 @@ export function floorLines(v: Volume, grid: GridSettings, world: SpellWorld, ele
   }
   const ring = spellOutline(v);
   for (let i = 0; i < ring.length; i++) line(outline, ring[i], ring[(i + 1) % ring.length], p => v.heightSpan(p)?.[1] ?? v.axis.start);
-  for (const path of v.edges) for (let i = 1; i < path.length; i++) {
+  if (includeWire) for (const path of v.edges) for (let i = 1; i < path.length; i++) {
     const a = path[i - 1],
       b = path[i];
     line(wire, a, b, (_, t) => a.height + (b.height - a.height) * t);

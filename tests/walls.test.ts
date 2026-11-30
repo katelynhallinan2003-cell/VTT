@@ -177,7 +177,7 @@ describe('what a walk reveals', () => {
     expect(r.length).toBeGreaterThanOrEqual(6);
     expect(r.every((s) => s.t === 'poly')).toBe(true);
     // nothing past the wall is revealed from any spot
-    for (const s of r) if (s.t === 'poly') expect(inPoly({ x: 150, y: 90 }, s.pts)).toBe(false);
+    for (const s of r) if (s.t === 'poly') expect(s.rings.some(r => inPoly({ x: 150, y: 90 }, r))).toBe(false);
   });
   it('a token that only stands still reveals what it sees there', () => {
     const r = routeReveal([{ x: 10, y: 10 }], 100, [{ a: { x: 60, y: -100 }, b: { x: 60, y: 100 } }], 50);

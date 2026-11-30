@@ -49,18 +49,10 @@ function split(entries: Entry[]): Node {
   node.right = split(entries.slice(mid));
   return node;
 }
-/** Visit only groups touched by this finite ray. Preserve the authored order
- * for the first blocker because the wrapping solver tries that blocker’s ends. */
-export function indexSpellWalls(walls: Seg[]) {
-  const tree = split(walls.map((wall, order) => ({
-    wall,
-    order
-  })));
-  return (from: Vec, to: Vec, blocks: (s: Seg) => boolean): Seg | undefined => {
-    const dx = to.x - from.x,
-      dy = to.y - from.y,
-      margin = 1e-5;
-    let best: Entry | undefined;
+function buildRayIndex(walls: Seg[]) {
+  const tree = split(walls.map((wall, order) => ({wall, order})));
+  return (from: Vec, to: Vec, each: (entry: Entry) => void, margin = 1e-5) => {
+    const dx = to.x - from.x, dy = to.y - from.y;
     function visit(n: Node) {
       let lo = 0,
         hi = 1;
@@ -78,13 +70,43 @@ export function indexSpellWalls(walls: Seg[]) {
       } else if (from.y < n.y0 - margin || from.y > n.y1 + margin) return;
       if (lo > hi) return;
       if (n.entries) {
-        for (const e of n.entries) if ((!best || e.order < best.order) && blocks(e.wall)) best = e;
+        for (const entry of n.entries) each(entry);
       } else {
         visit(n.left!);
         visit(n.right!);
       }
     }
     visit(tree);
+  };
+}
+
+/** Return the first authored blocker, since the wrap solver tries its ends. */
+export function indexSpellWalls(walls: Seg[]) {
+  const visit = buildRayIndex(walls);
+  return (from: Vec, to: Vec, blocks: (s: Seg) => boolean) => {
+    let best: Entry | undefined;
+    visit(from, to, e => {
+      if ((!best || e.order < best.order) && blocks(e.wall)) best = e;
+    });
     return best?.wall;
   };
+}
+
+const movementIndexes = new WeakMap<Seg[], ReturnType<typeof buildRayIndex>>();
+
+/** Movement needs all crossings. Reuse the index across legs and drags while
+ * the terrain geometry is unchanged. Small collections are cheaper to scan. */
+export function visitMovementEdges(walls: Seg[], from: Vec, to: Vec, each: (wall: Seg) => void) {
+  if (walls.length < 64) {
+    walls.forEach(each);
+    return;
+  }
+  let visit = movementIndexes.get(walls);
+  if (!visit) {
+    visit = buildRayIndex(walls);
+    movementIndexes.set(walls,visit);
+  }
+  // crossing() accepts a 1e-7 extension at either end of the leg.
+  const margin = 1e-5 + Math.max(Math.abs(to.x-from.x), Math.abs(to.y-from.y))*1e-7;
+  visit(from,to,entry => each(entry.wall),margin);
 }

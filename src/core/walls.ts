@@ -340,7 +340,7 @@ export function inPoly(p: Vec, poly: Vec[]): boolean {
   return inside;
 }
 
-export type RevealShape = { t: 'line'; pts: Vec[]; w: number } | { t: 'poly'; pts: Vec[] };
+export type RevealShape = { t: 'line'; pts: Vec[]; w: number } | { t: 'poly'; rings: Vec[][] };
 
 export function routeSamples(route: Vec[], step: number): Vec[] {
   if (!route.length) return [];
@@ -358,12 +358,14 @@ export function routeSamples(route: Vec[], step: number): Vec[] {
  * What a token reveals as it walks a route: with no wall anywhere near, one thick line (as before); otherwise
  * what it could see from a spot every `step` pixels along the way, so it does not reveal rooms it only walked past.
  */
-export function routeReveal(route: Vec[], r: number, segs: Seg[], step: number, alt?: number | ((p: Vec) => number)): RevealShape[] {
+export function routeReveal(route: Vec[], r: number, segs: Seg[], step: number, alt?: number | ((p: Vec) => number), clip?: Rect): RevealShape[] {
   if (!route.length) return [];
   const samples = routeSamples(route, step);
-  const vis = samples.map((s) => visibilityPolygon(s, r, segs, 64, typeof alt === 'function' ? alt(s) : alt));
+  const vis = samples.map((s) => visibilityPolygon(s, r, segs, 64, typeof alt === 'function' ? alt(s) : alt, clip));
   if (vis.every((v) => v.free)) return [{ t: 'line', pts: route, w: r * 2 }];
-  return vis.flatMap(v => [v.poly,...v.faces].map(p => ({ t: 'poly' as const, pts: simplifyPoly(p, 0.75) })));
+  // Each position has disjoint radial bands. Keep those together, but keep
+  // successive positions separate so overlapping views accumulate.
+  return vis.map(v => ({ t: 'poly', rings: [v.poly, ...v.faces].map(p => simplifyPoly(p, 0.75)) }));
 }
 
 // ------------------------------------------------------------------ picking and snapping

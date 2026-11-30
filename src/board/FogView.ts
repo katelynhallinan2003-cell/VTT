@@ -87,28 +87,19 @@ uniform sampler2D uTexture;
 uniform vec4 uInputSize;
 uniform vec4 uInputClamp;
 uniform vec2 uDir;
-uniform float uSigma;
-uniform float uGain;
+uniform vec2 uTaps[64];
+uniform int uCount;
+uniform float uNormalize;
 vec4 tap(vec2 p) { return texture(uTexture, clamp(p, uInputClamp.xy, uInputClamp.zw)); }
 void main() {
   vec4 sum = tap(vTextureCoord);
-  if (uSigma >= 0.2) {
-    vec2 unit = uDir * uInputSize.zw;
-    float k = 1.0 / (2.0 * uSigma * uSigma);
-    float total = 1.0;
-    float reach = ceil(uSigma * 3.0);
-    for (int i = 1; i < 128; i += 2) {
-      float a = float(i);
-      if (a > reach) break;
-      float w1 = exp(-a * a * k), w2 = exp(-(a + 1.0) * (a + 1.0) * k);
-      float w = w1 + w2;
-      vec2 off = unit * ((a * w1 + (a + 1.0) * w2) / w);
-      sum += w * (tap(vTextureCoord + off) + tap(vTextureCoord - off));
-      total += 2.0 * w;
-    }
-    sum /= total;
+  vec2 unit = uDir * uInputSize.zw;
+  for (int i = 0; i < 64; i++) {
+    if (i >= uCount) break;
+    vec2 off = unit * uTaps[i].x;
+    sum += uTaps[i].y * (tap(vTextureCoord + off) + tap(vTextureCoord - off));
   }
-  finalColor = sum * uGain;
+  finalColor = sum * uNormalize;
 }`;
 
 const filterVertex = `
@@ -128,13 +119,16 @@ void main(void) {
 }`;
 
 class GaussPass extends Filter {
+  private sigma = -1;
+  private weight = 1;
   constructor(horizontal: boolean) {
     super({
       glProgram: GlProgram.from({ vertex: filterVertex, fragment: blurFragment, name: 'fog-gauss' }),
       resources: { gaussUniforms: {
         uDir: { value: new Float32Array(horizontal ? [1, 0] : [0, 1]), type: 'vec2<f32>' },
-        uSigma: { value: 0, type: 'f32' },
-        uGain: { value: 1, type: 'f32' },
+        uTaps: { value: new Float32Array(128), type: 'vec2<f32>', size: 64 },
+        uCount: { value: 0, type: 'i32' },
+        uNormalize: { value: 1, type: 'f32' },
       } },
       resolution: 1,
       antialias: 'off',
@@ -142,9 +136,23 @@ class GaussPass extends Filter {
   }
   set(sigma: number, gain: number) {
     const u = this.resources.gaussUniforms.uniforms;
-    u.uSigma = sigma;
-    u.uGain = gain;
-    this.padding = Math.ceil(sigma * 3) + 2;
+    if (this.sigma !== sigma) {
+      this.sigma = sigma;
+      const reach = sigma < .2 ? 0 : Math.min(127, Math.ceil(sigma * 3));
+      const k = 1 / (2 * sigma * sigma);
+      let total = 1, count = 0;
+      for (let i = 1; i <= reach; i += 2) {
+        const a = Math.exp(-i * i * k), b = Math.exp(-((i + 1) ** 2) * k);
+        u.uTaps[count * 2] = i + b / (a + b);
+        u.uTaps[count * 2 + 1] = a + b;
+        total += 2 * (a + b);
+        count++;
+      }
+      u.uCount = count;
+      this.weight = 1 / total;
+      this.padding = Math.ceil(sigma * 3) + 2;
+    }
+    u.uNormalize = gain * this.weight;
   }
 }
 
@@ -174,7 +182,6 @@ export class FogView {
   private picture = new Sprite(Texture.EMPTY);
   private wide = new Feather();
   private narrow = new Feather();
-  private capacity = 0;
   /** where the sight texture sits on the map: origin and texture pixels per map pixel */
   frame: { x: number; y: number; scale: number; w: number; h: number } | null = null;
 
@@ -241,15 +248,16 @@ export class FogView {
   }
 
   private target(w: number, h: number): RenderTexture {
-    const need = Math.max(256, 2 ** Math.ceil(Math.log2(Math.max(w, h))));
-    if (!this.sightRT || need > this.capacity) {
-      const old = this.sightRT;
-      this.capacity = Math.min(SIGHT_MAX, need);
-      this.sightRT = RenderTexture.create({ width: this.capacity, height: this.capacity, antialias: false });
+    // Filters clear this entire texture. Fit each axis separately, growing
+    // in blocks so camera movement does not continually reallocate targets.
+    const old = this.sightRT;
+    if (!old || w > old.width || h > old.height) {
+      const extent = (n:number, previous=0) => Math.min(SIGHT_MAX, Math.max(previous, Math.ceil(n/128)*128));
+      this.sightRT = RenderTexture.create({ width:extent(w,old?.width), height:extent(h,old?.height), antialias:false });
       this.actorFilter.resources.uSight = this.shader.resources.uSight = this.sightRT.source;
       old?.destroy(true);
     }
-    return this.sightRT;
+    return this.sightRT!;
   }
 
   private place(bounds: Rect, pad: number, maxScale: number) {
@@ -263,10 +271,10 @@ export class FogView {
   }
 
   private finish(f: { x: number; y: number; scale: number; w: number; h: number }) {
-    const size = this.capacity;
+    const { width, height } = this.sightRT!;
     const u = this.uniforms;
-    u.uSightMap[0] = f.x; u.uSightMap[1] = f.y; u.uSightMap[2] = f.scale / size; u.uSightMap[3] = f.scale / size;
-    u.uSightClamp[0] = 0; u.uSightClamp[1] = 0; u.uSightClamp[2] = (f.w - .5) / size; u.uSightClamp[3] = (f.h - .5) / size;
+    u.uSightMap[0] = f.x; u.uSightMap[1] = f.y; u.uSightMap[2] = f.scale / width; u.uSightMap[3] = f.scale / height;
+    u.uSightClamp[0] = 0; u.uSightClamp[1] = 0; u.uSightClamp[2] = (f.w - .5) / width; u.uSightClamp[3] = (f.h - .5) / height;
     u.uSightOn = 1;
     this.frame = f;
   }

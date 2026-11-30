@@ -1,3 +1,4 @@
+import {prepareSpellTexture} from '../src/core/spellSurface';
 import {floorLines,spellPicture} from '../src/core/spellPicture';
 import {indexSpellWalls} from '../src/core/spellWallIndex';
 import {rayHit} from '../src/core/walls';
@@ -9,6 +10,13 @@ import {pointInPoly} from '../src/core/draw';
 import { DEFAULT_GRID, normalizeDrawing, drawingToWire } from '../src/core/model';
 import { terrainEdges, patchStroke } from '../src/core/terrainEdges';
 import { terrainOf } from '../src/core/terrain';
+
+it('prepares translucent spell pixels once and preserves hit coverage', () => {
+  const image = {x:0,y:0,w:3,h:1,cols:3,rows:1,rgba:new Uint8ClampedArray([240,120,60,85,32,16,8,255,60,30,6,0])};
+  prepareSpellTexture(image);
+  prepareSpellTexture(image);
+  expect([...image.rgba]).toEqual([80,40,20,85,32,16,8,255,0,0,0,0]);
+});
 
 const grid={...DEFAULT_GRID,cell:5,ft:5};
 const a={x:0,y:0}, point=(x:number,y=0)=>({x,y});

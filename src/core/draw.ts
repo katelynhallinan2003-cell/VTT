@@ -413,10 +413,11 @@ export function movedPoints(d: Pick<Drawing, 'p'>, dx: number, dy: number): stri
 
 // ------------------------------------------------------------------ line dashing
 /** Split a polyline into dash segments. Returns [from, to] pairs. */
-export function dashSegments(pts: Vec[], dash: number, gap: number): [Vec, Vec][] {
+export function dashSegments(pts: Vec[], dash: number, gap: number, offset = 0): [Vec, Vec][] {
   const out: [Vec, Vec][] = [];
-  let draw = true;
-  let left = dash;
+  const phase = offset % (dash + gap);
+  let draw = phase < dash;
+  let left = (draw ? dash : dash + gap) - phase;
   for (let i = 1; i < pts.length; i++) {
     let a = pts[i - 1];
     const b = pts[i];

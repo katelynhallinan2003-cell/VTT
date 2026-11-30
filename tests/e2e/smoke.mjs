@@ -66,12 +66,13 @@ const playerTools = await pl.locator('.toolbar > button, .toolbar > [role="separ
 check('players see two tool groups followed by Settings', playerTools === 'V R T | P C M | Settings', playerTools);
 check('player sees the map texture', await pl.evaluate(() => !!window.__vtt.board.mapSprite));
 await pl.screenshot({ path: '/tmp/shots/03-player-claim.png' });
-// the claim dialog opens automatically; take the Fighter
-await pl.locator('.lib-item', { hasText: 'Fighter' }).click();
-await sleep(300);
-const owner = await dm.evaluate((id) => window.__vtt.client.scene.tokens.get(id).ownerUid, tid2);
 const plUid = await pl.evaluate(() => window.__vtt.client.uid);
-check('player claimed a token and the DM sees the owner', owner === plUid);
+await pl.getByText('You have no assigned tokens.').waitFor();
+check('GM-controlled tokens are absent from the player roster',await pl.locator('.assigned-row').count()===0);
+await dm.evaluate(({id,uid})=>window.__vtt.client.updateTokens([id],{ownerUid:uid}),{id:tid2,uid:plUid});
+await pl.waitForFunction(({id,uid})=>window.__vtt.client.scene.tokens.get(id)?.ownerUid===uid,{id:tid2,uid:plUid});
+await pl.keyboard.press('Escape');
+check('the GM assignment reaches the player',await pl.evaluate(id=>window.__vtt.client.canDo('move',window.__vtt.client.scene.tokens.get(id)),tid2));
 
 // ---- live move sync: DM -> player and player -> DM
 await dm.evaluate((id) => window.__vtt.client.moveTokens([{ id, x: 35 + 70 * 12, y: 35 + 70 * 8 }]), tid2);
@@ -113,7 +114,7 @@ await dm.evaluate(() => window.__vtt.client.addFogOp({ m: 'r', t: 'rect', p: '14
 await dm.evaluate(() => window.__vtt.client.addFogOp({ m: 'r', t: 'poly', p: '1200,200,1700,260,1600,700,1150,640' }));
 await dm.evaluate(() => window.__vtt.client.addFogOp({ m: 'r', t: 'line', p: '300,1000,900,1100,1500,1100', w: 140 }));
 await sleep(700);
-check('fog ops sync to player', (await pl.evaluate(() => window.__vtt.client.scene.fogOps.size)) === 3);
+check('fog ops sync to player', (await pl.evaluate(() => [...window.__vtt.client.scene.fogOps.values()].filter(op=>op.m==='r').length)) === 3);
 await dm.screenshot({ path: '/tmp/shots/04-dm-fog.png' });
 await pl.screenshot({ path: '/tmp/shots/05-player-fog.png' });
 

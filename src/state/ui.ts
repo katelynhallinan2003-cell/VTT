@@ -120,8 +120,6 @@ export interface UiData {
   wallBrush: number;
   /** what the next wall drawn is: a wall, a door or a window */
   wallKind: WallKind;
-  /** whether a new wall is drawn for the players (null = the default for its kind) */
-  wallVis: boolean | null;
   wallPlayersCanOpen: boolean;
   /** draw walls one segment at a time, as a box, freehand, or as a round room */
   wallShape: 'line' | 'box' | 'free' | 'circle';
@@ -208,7 +206,6 @@ export class UiState {
     heightView: readStr('vtt-height-view', 'auto', ['auto','always'] as const),
     wallMode: readStr('vtt-wall-mode', 'draw', ['draw', 'edit', 'erase'] as const),
     wallKind: readStr('vtt-wall-kind', 'wall', ['wall', 'door', 'window'] as const),
-    wallVis: (() => { try { const v = localStorage.getItem('vtt-wall-vis'); return v === '1' ? true : v === '0' ? false : null; } catch { return null; } })(),
     wallShape: readStr('vtt-wall-shape', 'line', ['line', 'box', 'free', 'circle'] as const),
     wallDetail: readStr('vtt-wall-detail', 'mid', ['low', 'mid', 'high'] as const),
     wallOne: (() => { try { const v = localStorage.getItem('vtt-wall-one'); return v === '1' ? 1 : v === '-1' ? -1 : 0; } catch { return 0; } })() as Side,
@@ -287,7 +284,6 @@ export class UiState {
       if (patch.heightView !== undefined) localStorage.setItem('vtt-height-view', patch.heightView);
       if (patch.wallMode !== undefined) localStorage.setItem('vtt-wall-mode', patch.wallMode);
       if (patch.wallKind !== undefined) localStorage.setItem('vtt-wall-kind', patch.wallKind);
-      if (patch.wallVis !== undefined) localStorage.setItem('vtt-wall-vis', patch.wallVis === null ? '' : patch.wallVis ? '1' : '0');
       if (patch.wallShape !== undefined) localStorage.setItem('vtt-wall-shape', patch.wallShape);
       if (patch.wallDetail !== undefined) localStorage.setItem('vtt-wall-detail', patch.wallDetail);
       if (patch.wallOne !== undefined) localStorage.setItem('vtt-wall-one', String(patch.wallOne));

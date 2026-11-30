@@ -82,7 +82,7 @@
             "walls": {
               "$wid": {
                 "o": {
-                  ".write": "auth != null && root.child('tables').child($tid).child('meta').child('activeScene').val() === $sid && root.child('tables').child($tid).child('players').child(auth.uid).exists() && data.parent().child('k').val() === 'd' && data.parent().child('v').val() === 1 && data.parent().child('po').val() === 1 && (!newData.exists() || newData.val() === 1)"
+                  ".write": "auth != null && root.child('tables').child($tid).child('meta').child('activeScene').val() === $sid && root.child('tables').child($tid).child('players').child(auth.uid).exists() && data.parent().child('k').val() === 'd' && (root.child('tables').child($tid).child('scenes').child($sid).child('meta').child('showPlayerWalls').val() === true || (!root.child('tables').child($tid).child('scenes').child($sid).child('meta').child('showPlayerWalls').exists() && data.parent().child('v').val() === 1)) && data.parent().child('po').val() === 1 && (!newData.exists() || newData.val() === 1)"
                 }
               }
             },

@@ -9,6 +9,13 @@ const grid = { ...DEFAULT_GRID, cell: 100, ox: 0, oy: 0 };
 const W = (id: string, ax: number, ay: number, bx: number, by: number, k: Wall['k'] = 'wall', open = false, vis = false): Wall => ({ id, a: { x: ax, y: ay }, b: { x: bx, y: by }, k, open, vis, one: 0, h: 0 });
 
 describe('what each kind of wall stops', () => {
+  it('preserves door access when splitting and joining matching pieces',()=>{
+    const door={...W('door',0,0,10,0,'door'),playersCanOpen:true};
+    const at={x:5,y:0}, [first,last]=splitPieces(door,at).map((w,i)=>({...w,id:String(i)}));
+    expect(first.playersCanOpen && last.playersCanOpen).toBe(true);
+    expect(joinAt([first,last],at,1)?.add.playersCanOpen).toBe(true);
+    expect(joinAt([first,{...last,playersCanOpen:false}],at,1)).toBeNull();
+  });
   it('walls stop sight and walking; windows only walking; doors only while closed', () => {
     const wall = W('a', 0, 0, 1, 0), win = W('b', 0, 0, 1, 0, 'window'), shut = W('c', 0, 0, 1, 0, 'door'), open = W('d', 0, 0, 1, 0, 'door', true);
     expect([wall, win, shut, open].map(blocksSight)).toEqual([true, false, true, false]);

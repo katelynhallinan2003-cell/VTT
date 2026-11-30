@@ -105,6 +105,8 @@ export interface SceneMeta {
   gridTried: boolean;
   /** walls stop tokens being dragged through them (for players; the DM can hold Q to pass) */
   wallStop: boolean;
+  /** Absent on older maps until the GM replaces the legacy per-wall choices. */
+  showPlayerWalls?: boolean;
   showPlayerTerrain: boolean;
   /** Former automatic wall threshold, retained for older scene files */
   cliff: number;

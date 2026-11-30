@@ -57,12 +57,12 @@ export interface Seg {
 
 export const WALL_KINDS: WallKind[] = ['wall', 'door', 'window'];
 export const WALL_NAME: Record<WallKind, string> = { wall: 'Wall', door: 'Door', window: 'Window' };
-/** Players see doors and windows by default, but not plain walls: the map picture already shows those. */
+/** Drawing defaults for older maps that still carry individual visibility flags. */
 export const wallVisDefault = (k: WallKind): boolean => k !== 'wall';
 
 /** Doors and windows are the kinds that open and close. */
 export const canOpen = (w: Pick<Wall, 'k'>): boolean => w.k !== 'wall';
-export const playerCanOpenDoor = (w: Wall): boolean => w.k === 'door' && w.vis && w.playersCanOpen === true;
+export const playerCanOpenDoor = (w: Wall, showPlayerWalls?: boolean): boolean => w.k === 'door' && (showPlayerWalls ?? w.vis) && w.playersCanOpen === true;
 /** A wall (or a closed door) stops anyone seeing past it. A window never does, open or shut. */
 export const blocksSight = (w: Pick<Wall, 'k' | 'open'>): boolean => w.k === 'wall' || (w.k === 'door' && !w.open);
 /** Walls, shut windows and closed doors stop anyone walking through. */
@@ -536,7 +536,7 @@ export const onBlockedSide = (w: Pick<Wall, 'a' | 'b' | 'one'>, p: Vec): boolean
 
 // ------------------------------------------------------------------ splitting and joining
 function wallPiece(w: Wall, a:Vec, b:Vec): Omit<Wall,'id'> {
-  return {a,b,k:w.k,open:w.open,vis:w.vis,one:w.one,h:w.h,...(w.face ? {face:{...w.face,a,b}} : {})};
+  return {a,b,k:w.k,open:w.open,vis:w.vis,one:w.one,h:w.h,...(w.playersCanOpen ? {playersCanOpen:true} : {}),...(w.face ? {face:{...w.face,a,b}} : {})};
 }
 
 /** The two walls a wall becomes when it gets a corner at `at` (a point on it). */
@@ -555,11 +555,11 @@ export function joinAt(walls: Iterable<Wall>, at: Vec, tol: number): { remove: [
   }
   if (here.length !== 2 || here[0].w.id === here[1].w.id) return null;
   const [p, q] = here;
-  if (p.w.k !== q.w.k || p.w.vis !== q.w.vis || p.w.h !== q.w.h || p.w.open !== q.w.open) return null;
+  if (p.w.k !== q.w.k || p.w.vis !== q.w.vis || p.w.h !== q.w.h || p.w.open !== q.w.open || !!p.w.playersCanOpen !== !!q.w.playersCanOpen) return null;
   const far = (x: { w: Wall; end: 'a' | 'b' }) => (x.end === 'a' ? x.w.b : x.w.a);
   // the new wall runs from p's far end to q's far end; each old wall's blocked side is turned to match that direction
   const sideP: Side = p.w.one ? ((p.end === 'b' ? p.w.one : -p.w.one) as Side) : 0;
   const sideQ: Side = q.w.one ? ((q.end === 'a' ? q.w.one : -q.w.one) as Side) : 0;
   if (sideP !== sideQ) return null;
-  return { remove: [p.w.id, q.w.id], add: { a: { ...far(p) }, b: { ...far(q) }, k: p.w.k, open: p.w.open, vis: p.w.vis, one: sideP, h: p.w.h } };
+  return { remove: [p.w.id, q.w.id], add: { a: { ...far(p) }, b: { ...far(q) }, k: p.w.k, open: p.w.open, vis: p.w.vis, one: sideP, h: p.w.h, ...(p.w.playersCanOpen ? {playersCanOpen:true} : {}) } };
 }

@@ -114,11 +114,11 @@ await openDraft();
 check('reopening skips already mapped walls',await count()===0);
 await dm.getByRole('button',{name:'Cancel'}).click();
 
-// Draw a normal GM-only wall inside the auto-mapped room. Read its actual
+// Draw a normal manual wall inside the auto-mapped room. Read its actual
 // screen pixels so losing the solid stroke cannot pass a data-only check.
 const [start,end] = await dm.evaluate(()=>{
   const {board,ui}=window.__vtt;
-  ui.set({tool:'wall',wallMode:'draw',wallKind:'wall',wallShape:'line',wallSnap:'off',wallVis:null});
+  ui.set({tool:'wall',wallMode:'draw',wallKind:'wall',wallShape:'line',wallSnap:'off'});
   board.centerOn({x:480,y:480});
   return [350,600].map(x=>board.worldToScreen({x,y:480}));
 });
@@ -144,7 +144,7 @@ const stroke=await dm.evaluate(async data=>{
   }
   return true;
 },(await dm.screenshot()).toString('base64'));
-check('a manually drawn GM-only wall has an uninterrupted gold stroke after auto mapping',stroke);
+check('a manually drawn wall has an uninterrupted gold stroke after auto mapping',stroke);
 await dm.keyboard.press('Control+z');
 await dm.waitForFunction(n=>window.__vtt.client.wallsList().length===n,walls.length);
 await dm.keyboard.press('Control+z');

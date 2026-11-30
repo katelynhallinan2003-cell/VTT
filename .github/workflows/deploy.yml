@@ -44,6 +44,7 @@ jobs:
           node tests/e2e/rememberedGround.mjs
           node tests/e2e/batchZ12.mjs
           node tests/e2e/spellVolume.mjs
+          node tests/e2e/playerDoors.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

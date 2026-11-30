@@ -1391,19 +1391,24 @@ export class Board {
     return pv ? list.map((w) => { const o = pv.get(w.id); return o ? { ...w, a: o.a, b: o.b } : w; }) : list;
   }
 
+  private showWallLayer() {
+    if (!this.client.isDM || this.ui.data.dmPreview) return this.client.scene?.meta?.showPlayerWalls !== false;
+    return this.ui.data.tool === 'wall' || this.ui.data.showWalls;
+  }
+
   private syncWalls() {
     const scene = this.client.scene;
     if (!scene) return;
     const u = this.ui.data;
-    const dm = this.client.isDM;
-    const editing = dm && u.tool === 'wall';
-    if (!editing && !u.showWalls) { this.wallLayer.container.visible=false; return; }
+    const gmView = this.client.isDM && !u.dmPreview;
+    const editing = gmView && u.tool === 'wall';
+    if (!this.showWallLayer()) { this.wallLayer.container.visible=false; return; }
     const edit = editing && u.wallMode === 'edit';
     this.wallLayer.sync(() => this.wallsShown(), {
-      z: this.cam.zoom, cell: this.client.grid.cell, showAll: dm && !u.dmPreview,
+      z: this.cam.zoom, cell: this.client.grid.cell, showAll: gmView, playerWalls: scene.meta?.showPlayerWalls,
       selected: editing ? u.wallSel : NO_IDS, hover: edit && this.wallHover ? this.wallHover : null, handles: edit,
       hoverIds: edit && this.wallHover ? this.hoverRun(this.wallHover) : undefined,
-    }, `${this.sightSceneKey()}:${this.wallPrevSeq}`, editing || u.showWalls);
+    }, `${this.sightSceneKey()}:${this.wallPrevSeq}`, true);
   }
 
   /** Find the closest handle this viewer can operate. */
@@ -1414,7 +1419,7 @@ export class Board {
     const max = Math.max(this.client.grid.cell * 0.2, 9 / this.cam.zoom);
     let best: Wall | null = null, bd = max;
     for (const w of scene.walls.values()) {
-      if (w.gap || w.k === 'wall' || (playerView && !playerCanOpenDoor(w))) continue;
+      if (w.gap || w.k === 'wall' || (playerView && !playerCanOpenDoor(w, scene.meta?.showPlayerWalls))) continue;
       const m = wallMid(w);
       const d = Math.hypot(m.x - p.x, m.y - p.y);
       if (d <= bd) { bd = d; best = w; }
@@ -1562,10 +1567,10 @@ export class Board {
     this.drag = { kind: 'wall', a: from, b: p, down: p, moved: false, cont: shape !== 'free' && !!this.wallStart, shape, pts: shape === 'free' ? [p] : [] };
   }
 
-  /** The new walls' settings: kind, whether the players see them, which side stops, how tall. */
+  /** Apply the drawing settings and retain the visibility flag used on legacy maps. */
   private newWall(a: Vec, b: Vec): Omit<Wall, 'id'> {
     const u = this.ui.data;
-    return { a, b, k: u.wallKind, open: false, vis: u.wallVis ?? wallVisDefault(u.wallKind), playersCanOpen: u.wallKind === 'door' && u.wallPlayersCanOpen, one: u.wallKind === 'door' ? 0 : u.wallOne, h: u.wallH };
+    return { a, b, k: u.wallKind, open: false, vis: wallVisDefault(u.wallKind), playersCanOpen: u.wallKind === 'door' && u.wallPlayersCanOpen, one: u.wallKind === 'door' ? 0 : u.wallOne, h: u.wallH };
   }
 
   private commitWall(d: Extract<Drag, { kind: 'wall' }>) {
@@ -2615,7 +2620,7 @@ export class Board {
     if (!u.heightPatches && d?.kind === 'drawmove' && d.moved) this.paintMoveGhost(g, d);
 
     // the Walls tool: the wall being drawn, the next point, a selection box
-    if (u.tool === 'wall' && this.client.isDM) li = this.paintWallTool(g, z, li);
+    if (u.tool === 'wall' && this.client.isDM && !u.dmPreview) li = this.paintWallTool(g, z, li);
 
     // an erase swipe
     if (d?.kind === 'erase' && this.pointerW) g.circle(this.pointerW.x, this.pointerW.y, 6 / z).stroke({ width: 1.5 / z, color: 0xff6b6b });
@@ -2738,7 +2743,7 @@ export class Board {
       const selecting=u.tool==='select' || (u.tool==='draw' && u.drawTool==='select') ||
         (u.tool==='height' && terrainBrushMode(u)==='move' && !u.gradientArea && !u.paintGradient) ||
         (u.tool==='template' && u.tplMode==='select') || (u.tool==='wall' && u.wallMode==='edit');
-      const changesOnClick=!selecting || (u.tool==='select' && u.showWalls && this.client.isDM && !!this.doorAt(w));
+      const changesOnClick=!selecting || (u.tool==='select' && this.showWallLayer() && this.client.isDM && !!this.doorAt(w));
       if (e.button===0 && !this.spaceDown && changesOnClick && this.pickAt(w)) held=e;
       else { flush(); this.onPointerDown(e); }
     });
@@ -2890,7 +2895,7 @@ export class Board {
       return;
     }
     // Tokens on top of a door handle take priority.
-    if (this.ui.data.showWalls && !e.shiftKey) {
+    if (this.showWallLayer() && !e.shiftKey) {
       const door = this.doorAt(w);
       if (door) { void this.client.toggleDoor(door.id).catch((err: Error) => this.cb.onNotice(err.message, 'error')); return; }
     }

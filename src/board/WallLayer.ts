@@ -13,6 +13,7 @@ export interface WallDrawOpts {
   cell: number;
   /** show the walls the players do not see too (the DM's view) */
   showAll: boolean;
+  playerWalls?: boolean;
   /** the walls to outline, with a handle on each end */
   selected: Set<string>;
   /** the wall under the pointer in the Walls tool */
@@ -52,7 +53,7 @@ export class WallLayer {
     this.container.visible = show;
     if (!show) return;
     // The selection is a new set whenever it changes, so its identity is enough.
-    const key = `${rev}|${o.z.toFixed(3)}|${o.cell}|${o.showAll ? 1 : 0}|${o.handles ? 1 : 0}|${o.hover ?? ''}`;
+    const key = `${rev}|${o.z.toFixed(3)}|${o.cell}|${o.showAll ? 1 : 0}|${o.playerWalls}|${o.handles ? 1 : 0}|${o.hover ?? ''}`;
     if (key === this.key && o.selected === this.selected) return;
     this.key = key;
     this.selected = o.selected;
@@ -64,7 +65,7 @@ export class WallLayer {
     g.clear();
     const px = 1 / o.z;
     const w = Math.max(2.5 * px, o.cell * 0.05);
-    const all = o.showAll ? walls : walls.filter(w=>w.vis);
+    const all = o.showAll || o.playerWalls === true ? walls : walls.filter(w=>o.playerWalls ?? w.vis);
     for (const w of all) if (w.face) g.moveTo(w.a.x,w.a.y).lineTo(w.b.x,w.b.y);
     g.stroke({ width: w, color: COLOR.wall, alpha: 0.92 });
     const list=all.filter(w=>!w.face);
@@ -76,7 +77,7 @@ export class WallLayer {
 
     for (const s of list) {
       const col = COLOR[s.k];
-      const hidden = !s.vis; // only the DM gets to see these
+      const hidden = !(o.playerWalls ?? s.vis); // only the DM gets to see these
       const a = s.a, b = s.b;
       if (s.k !== 'wall' && s.open) {
         dashed(g, a, b, 6 * px, 5 * px);
@@ -96,7 +97,7 @@ export class WallLayer {
     for (const s of list) {
       if (!s.one) continue;
       for (const t of hatchTicks(s.a, s.b, s.one, o.cell * 0.32, o.cell * 0.17)) g.moveTo(t.a.x, t.a.y).lineTo(t.b.x, t.b.y);
-      g.stroke({ width: Math.max(1.6 * px, o.cell * 0.026), color: COLOR[s.k], alpha: s.vis ? 0.95 : 0.8, cap: 'round' });
+      g.stroke({ width: Math.max(1.6 * px, o.cell * 0.026), color: COLOR[s.k], alpha: (o.playerWalls ?? s.vis) ? 0.95 : 0.8, cap: 'round' });
     }
 
     // door handles: a diamond in the middle (hollow when the door stands open); windows get a small square the same way

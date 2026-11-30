@@ -10,7 +10,7 @@ import { terrainHoleOptions } from '../core/terrainEdges';
 import { areasSelected, groundAtTerrain } from '../core/terrain';
 import { isHex } from '../core/hex';
 import { currentOverlay } from '../core/gridOverlay';
-import { WALL_KINDS, WALL_NAME, wallVisDefault, type WallKind } from '../core/walls';
+import { WALL_KINDS, WALL_NAME, type WallKind } from '../core/walls';
 import type { Drawing, SpellSettings } from '../types';
 import { Toggle, toast, useClient, useUi } from './common';
 import { WallHeight } from './wallHeight';
@@ -312,8 +312,9 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
   const openWord = doors.length && doors.every((w) => w.k === 'window') ? 'window' : doors.every((w) => w.k === 'door') ? 'door' : 'door or window';
   const canOne = sel.filter((w) => w.k !== 'door');
   const kinds = new Set(sel.map((w) => w.k));
-  const allVis = sel.length > 0 && sel.every((w) => w.vis);
-  const shownVis = d.wallVis ?? wallVisDefault(d.wallKind);
+  const legacyVisibility = meta?.showPlayerWalls === undefined;
+  const anyVisible = legacyVisibility && walls.some(w => w.vis);
+  const mixedVisibility = anyVisible && walls.some(w => !w.vis);
   const sightOn = !!meta?.fog.enabled && !!meta?.fog.vision;
   const drawing = d.wallMode === 'draw';
   const selecting = d.wallMode === 'edit';
@@ -347,7 +348,7 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
         {WALL_KINDS.map(k => {
           const active = drawing ? d.wallKind === k : kinds.size === 1 && kinds.has(k);
           return <button key={k} class={active ? 'on' : ''} aria-pressed={active} title={WALL_HINT[k]} onClick={() => {
-            if (drawing) ui.set({ wallKind: k, wallVis: null });
+            if (drawing) ui.set({ wallKind: k });
             else void client.updateWalls(ids, { k }, 'Change wall type');
           }}>{WALL_NAME[k]}</button>;
         })}
@@ -357,10 +358,6 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
         <button class={doors.every(w => !w.open) ? 'on' : ''} onClick={() => void client.updateWalls(doors.map(w => w.id), { open: false }, `Close ${openWord}`)}>Closed</button>
         <button class={doors.every(w => w.open) ? 'on' : ''} onClick={() => void client.updateWalls(doors.map(w => w.id), { open: true }, `Open ${openWord}`)}>Open</button>
       </div>}
-      <Toggle checked={drawing ? shownVis : allVis} onChange={v => {
-        if (drawing) ui.set({ wallVis: v });
-        else void client.updateWalls(ids, { vis: v }, v ? 'Show wall to players' : 'Hide wall from players');
-      }} label="Visible to players" />
       {(drawing ? d.wallKind === 'door' : selectedDoors.length > 0) &&
         <Toggle label="Players can open doors" checked={drawing ? d.wallPlayersCanOpen : selectedDoors.every(w => w.playersCanOpen)}
           onChange={v => {
@@ -377,6 +374,8 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
       <div class="seg">{([['line', 'Lines'], ['box', 'Box'], ['free', 'Freehand'], ['circle', 'Round']] as const).map(([k, label]) =>
         <button key={k} class={d.wallShape === k ? 'on' : ''} aria-pressed={d.wallShape === k} title={SHAPE_HINT[k]} onClick={() => ui.set({ wallShape: k })}>{label}</button>)}</div>
     </div>}
+    <Toggle label="Walls visible to players" checked={meta?.showPlayerWalls ?? (anyVisible && !mixedVisibility)}
+      mixed={mixedVisibility} onChange={v => void client.updateScene({showPlayerWalls:v}).catch(e => toast(e.message,'error'))} />
     <div class="wall-advanced">
       <button type="button" class="fold-head" aria-expanded={d.wallMapOpen} onClick={() => ui.set({ wallMapOpen: !d.wallMapOpen })}>
         <span class="fold-caret" aria-hidden="true">{d.wallMapOpen ? '▾' : '▸'}</span><strong>Advanced</strong>
@@ -417,7 +416,7 @@ export function WallFlyout(props: { ui: UiState; client: TableClient; onDetect?:
           }}>Clear all walls</button>}
         </section>
         <Toggle checked={d.wallIgnore} onChange={v => ui.set({ wallIgnore: v })} label="DM can move tokens through walls" />
-        <Toggle checked={d.showWalls} onChange={v => ui.set({ showWalls: v })} label="Show walls when this tool is closed" />
+        <Toggle checked={d.showWalls} onChange={v => ui.set({ showWalls: v })} label="Show walls in my GM view when this tool is closed" />
         {client.drawingsSorted().some(s => s.hz != null && !s.dt && !s.dl) && <span class="terrain-key"><i />Terrain wall</span>}
       </>}
     </div>

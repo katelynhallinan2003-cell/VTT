@@ -74,7 +74,7 @@ export type ScenePatch = Partial<Omit<SceneMeta, 'grid' | 'fog' | 'light'>> & {
   light?: Partial<SceneMeta['light']>;
 };
 
-const UNDOABLE_SCENE_KEYS = new Set(['mapX', 'mapY', 'mapScale', 'mapLocked', 'mapGrid', 'maps', 'wallStop', 'showPlayerTerrain', 'cliff', 'bg', 'grid', 'fog', 'light']);
+const UNDOABLE_SCENE_KEYS = new Set(['mapX', 'mapY', 'mapScale', 'mapLocked', 'mapGrid', 'maps', 'wallStop', 'showPlayerWalls', 'showPlayerTerrain', 'cliff', 'bg', 'grid', 'fog', 'light']);
 
 /**
  * Everything the app knows about one table, kept in sync with the backend.
@@ -1322,7 +1322,7 @@ export class TableClient {
     const w = this.wallGeometry().walls.get(id);
     if (!w || w.k === 'wall') return;
     if (!this.isDM) {
-      if (!this.scene || !this.sceneIsActive || !playerCanOpenDoor(w)) return;
+      if (!this.scene || !this.sceneIsActive || !playerCanOpenDoor(w,this.scene.meta?.showPlayerWalls)) return;
       await this.backend.set(`${P.sceneWall(this.tableId, this.scene.id, id)}/o`, w.open ? null : 1);
       return;
     }
@@ -1920,7 +1920,7 @@ export class TableClient {
     const sid = this.backend.newKey();
     const order = Math.max(0, ...this.sceneIndex.map((s) => s.order)) + 1;
     const meta: SceneMeta = {
-      ...normalizeSceneMeta({}),
+      ...normalizeSceneMeta({}), showPlayerWalls: true,
       name: opts.name || 'New scene',
       mapUrl: opts.mapUrl ?? null,
       gridTried: opts.gridTried ?? (!opts.mapUrl || opts.grid?.shape !== undefined || (opts.grid?.visible === false && opts.grid.snap === false)),

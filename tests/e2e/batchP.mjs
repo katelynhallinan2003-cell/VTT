@@ -64,7 +64,7 @@ check('the panel offers Wall, Door and Window', (await dm.locator('.flyout .seg 
 await drag([gx(10), gy(10)], [gx(14), gy(10)]);
 let ws = await walls();
 check('dragging draws one wall, between grid corners', ws.length === 1 && near(ws[0].a.x, gx(10)) && near(ws[0].a.y, gy(10)) && near(ws[0].b.x, gx(14)) && near(ws[0].b.y, gy(10)), JSON.stringify(ws));
-check('it is a plain wall, hidden from the players by default', ws[0].k === 'wall' && ws[0].vis === false && !ws[0].open);
+check('it is a plain wall with the legacy wall type encoding', ws[0].k === 'wall' && ws[0].vis === false && !ws[0].open);
 const start = await dm.evaluate(() => window.__vtt.board.wallStart);
 check('the next wall carries on from where it stopped', !!start && near(start.x, gx(14)) && near(start.y, gy(10)));
 await click([gx(14), gy(14)]);
@@ -77,7 +77,7 @@ await dm.screenshot({ path: '/tmp/shots/p1-room.png' });
 
 // ---- a door cuts a gap in the wall it is drawn on
 await dm.locator('.flyout .seg button', { hasText: /^Door$/ }).click();
-check('picking Door switches the kind, and doors are drawn for players by default', (await ui('wallKind')) === 'door' && (await ui('wallVis')) === null);
+check('picking Door switches the wall kind', (await ui('wallKind')) === 'door');
 await drag([gx(11), gy(14)], [gx(12), gy(14)]);
 ws = await walls();
 const door = ws.find((w) => w.k === 'door');

@@ -3,6 +3,7 @@
 import { writeFileSync } from 'node:fs';
 
 const TABLE = "root.child('tables').child($tid)";
+const PLAYER_WALLS = `${TABLE}.child('scenes').child($sid).child('meta').child('showPlayerWalls')`;
 const OWNER = `${TABLE}.child('owner').val() === auth.uid`;
 const ACTIVE = `${TABLE}.child('meta').child('activeScene').val() === $sid`;
 const perm = (name) => `${TABLE}.child('settings').child('perm').child('${name}').val() === true`;
@@ -101,7 +102,7 @@ const rules = {
             walls: {
               $wid: {
                 o: {
-                  '.write': `auth != null && ${ACTIVE} && ${TABLE}.child('players').child(auth.uid).exists() && data.parent().child('k').val() === 'd' && data.parent().child('v').val() === 1 && data.parent().child('po').val() === 1 && (!newData.exists() || newData.val() === 1)`,
+                  '.write': `auth != null && ${ACTIVE} && ${TABLE}.child('players').child(auth.uid).exists() && data.parent().child('k').val() === 'd' && (${PLAYER_WALLS}.val() === true || (!${PLAYER_WALLS}.exists() && data.parent().child('v').val() === 1)) && data.parent().child('po').val() === 1 && (!newData.exists() || newData.val() === 1)`,
                 },
               },
             },

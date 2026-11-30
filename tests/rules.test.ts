@@ -415,6 +415,15 @@ describe('player-operated doors', () => {
   };
   for (const scene of Object.values(db.tables.T1.scenes)) Object.assign(scene, { walls: doors });
   const path = `${T}/scenes/S1/walls`;
+  it('map visibility immediately governs both legacy and newly placed doors', () => {
+    const pref = (T+'/scenes/S1/meta/showPlayerWalls').split('/');
+    for (const show of [false,true]) {
+      const map=applyWrite(db,pref,show);
+      for (const id of ['allowed','hidden']) expect(can(map,p1,'write',path+'/'+id+'/o',1)).toBe(show);
+      for (const id of ['legacy','window']) expect(can(map,p1,'write',path+'/'+id+'/o',1)).toBe(false);
+      expect(can(map,p1,'write',pref.join('/'),!show)).toBe(false);
+    }
+  });
   it('a joined player can open and close an enabled door on the active scene', () => {
     const flag = `${path}/allowed/o`;
     expect(can(db, p1, 'write', flag, 1)).toBe(true);

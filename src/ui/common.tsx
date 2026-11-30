@@ -143,10 +143,10 @@ export function Field(props: { label: string; hint?: string; children: Component
   );
 }
 
-export function Toggle(props: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+export function Toggle(props: { checked: boolean; mixed?: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
   return (
     <label class={`toggle ${props.disabled ? 'disabled' : ''}`}>
-      <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)} />
+      <input type="checkbox" checked={props.checked} indeterminate={!!props.mixed} disabled={props.disabled} onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)} />
       <span class="toggle-text">
         <span>{props.label}</span>
         {props.hint && <span class="hint">{props.hint}</span>}
